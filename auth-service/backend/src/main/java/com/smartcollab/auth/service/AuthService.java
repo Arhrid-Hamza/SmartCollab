@@ -120,7 +120,8 @@ public class AuthService {
                 user.getBio(),
                 user.getPhone(),
                 user.getCreatedAt(),
-                user.getGroupes().stream().sorted().toList()
+                user.getGroupes().stream().sorted().toList(),
+                user.getEnseignements() == null ? List.of() : List.copyOf(user.getEnseignements())
         );
     }
 }

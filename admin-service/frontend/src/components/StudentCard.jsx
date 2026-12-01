@@ -254,9 +254,12 @@ const StudentCard = ({ student, onEdit }) => {
           )}
         </div>
 
-        <div className="student-card__stats" style={isProf ? { gridTemplateColumns: 'repeat(2, minmax(0, 1fr))' } : undefined}>
+        <div className="student-card__stats" style={isProf && !(student.enseignements || []).length ? { gridTemplateColumns: 'repeat(2, minmax(0, 1fr))' } : undefined}>
           {(isProf
             ? [
+                ...((student.enseignements || []).length
+                  ? [['Niveaux', (student.enseignements || []).map((e) => e.niveau).join(', ')]]
+                  : []),
                 ['Groupes', groupes.length ? String(groupes.length) : ''],
                 ['Campus', campus?.label || student.campus],
               ]

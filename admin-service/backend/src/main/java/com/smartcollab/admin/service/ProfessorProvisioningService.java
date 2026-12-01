@@ -1,5 +1,8 @@
 package com.smartcollab.admin.service;
 
+import com.fasterxml.jackson.core.type.TypeReference;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.smartcollab.admin.dto.ProfessorAssignment;
 import com.smartcollab.admin.dto.ProfessorCreatedResponse;
 import com.smartcollab.admin.dto.UserDto;
 import com.smartcollab.admin.model.Campus;
@@ -53,8 +56,11 @@ public class ProfessorProvisioningService {
     private static final String EMAIL_DOMAIN = "@emsi-edu.ma";
     private static final long MAX_PHOTO_BYTES = 2L * 1024 * 1024; // 2 Mo
     private static final byte[] PNG_MAGIC = {(byte) 0x89, 'P', 'N', 'G', 0x0D, 0x0A, 0x1A, 0x0A};
-    private static final int MAX_GROUPES = 20;
+    private static final int MAX_GROUPES = 50;
     private static final int MAX_GROUPE_LENGTH = 50;
+    private static final int MAX_MATIERE_SUMMARY = 500;
+    private static final ObjectMapper JSON = new ObjectMapper();
+    private static final TypeReference<List<ProfessorAssignment>> ASSIGNMENTS_TYPE = new TypeReference<>() {};
     private static final Pattern AVATAR_FILE = Pattern.compile("^[0-9a-fA-F\\-]{36}\\.png$");
     private static final Pattern SAFE_LOCAL_PART = Pattern.compile("^[a-z0-9.]{3,120}$");
 
@@ -93,6 +99,7 @@ public class ProfessorProvisioningService {
             String campusValue,
             String matiere,
             List<String> groupes,
+            String enseignementsJson,
             String phone,
             MultipartFile photo
     ) {
@@ -101,8 +108,7 @@ public class ProfessorProvisioningService {
         String first = cleanPersonName(firstName, "Le prénom");
         String gender = cleanGender(sexe);
         Campus campus = cleanCampus(campusValue);
-        String matiereClean = cleanFreeText(matiere, "La matière");
-        Set<String> groupesClean = cleanGroupes(groupes);
+        ResolvedTeaching teaching = resolveTeaching(enseignementsJson, matiere, groupes);
         String phoneClean = StudentProvisioningService.cleanPhone(phone);
         byte[] photoBytes = readPng(photo);
 
@@ -125,8 +131,9 @@ public class ProfessorProvisioningService {
                 campus
         );
         professor.setSexe(gender);
-        professor.setMatiere(matiereClean);
-        professor.setGroupes(groupesClean);
+        professor.setMatiere(teaching.matiereSummary());
+        professor.setGroupes(teaching.groupes());
+        professor.setEnseignements(teaching.enseignements());
         professor.setPhone(phoneClean);
         professor.setAvatarUrl(avatarUrl);
 
@@ -141,7 +148,7 @@ public class ProfessorProvisioningService {
         // ---------- Dossier .env/prof (mot de passe en clair, pour transmission au professeur) ----------
         writeCredentialsFile(last, first, email, rawPassword);
 
-        log.info("Professeur créé : {} ({} groupe(s))", email, groupesClean.size()); // jamais le mot de passe dans les logs
+        log.info("Professeur créé : {} ({} groupe(s), {} niveau(x))", email, teaching.groupes().size(), teaching.enseignements().size()); // jamais le mot de passe dans les logs
         return new ProfessorCreatedResponse(userGateway.toDto(saved), email, rawPassword, avatarUrl);
     }
 
@@ -158,6 +165,7 @@ public class ProfessorProvisioningService {
             String firstName,
             String matiere,
             List<String> groupes,
+            String enseignementsJson,
             String campusValue,
             String phone,
             String newPassword,
@@ -171,8 +179,7 @@ public class ProfessorProvisioningService {
 
         String last = cleanPersonName(lastName, "Le nom");
         String first = cleanPersonName(firstName, "Le prénom");
-        String matiereClean = cleanFreeText(matiere, "La matière");
-        Set<String> groupesClean = cleanGroupes(groupes);
+        ResolvedTeaching teaching = resolveTeaching(enseignementsJson, matiere, groupes);
         String phoneClean = StudentProvisioningService.cleanPhone(phone);
         Campus campus = (campusValue == null || campusValue.isBlank()) ? professor.getCampus() : cleanCampus(campusValue);
 
@@ -191,8 +198,9 @@ public class ProfessorProvisioningService {
 
         professor.setLastName(last);
         professor.setFirstName(first);
-        professor.setMatiere(matiereClean);
-        professor.setGroupes(groupesClean);
+        professor.setMatiere(teaching.matiereSummary());
+        professor.setGroupes(teaching.groupes());
+        professor.setEnseignements(teaching.enseignements());
         professor.setPhone(phoneClean);
         professor.setCampus(campus);
         if (!rawPassword.isEmpty()) {
@@ -416,6 +424,89 @@ public class ProfessorProvisioningService {
         }
         if (unique.size() > MAX_GROUPES) {
             throw bad("Maximum " + MAX_GROUPES + " groupes par professeur.");
+        }
+        return new LinkedHashSet<>(unique.values());
+    }
+
+    private record ResolvedTeaching(
+            String matiereSummary,
+            Set<String> groupes,
+            List<ProfessorAssignment> enseignements
+    ) {}
+
+    /**
+     * Valide les affectations par niveau (enseignements JSON) et en déduit le résumé `matiere`
+     * et l'ensemble `groupes`, tout en restant rétrocompatible si seuls `matiere` + `groupes` sont envoyés.
+     */
+    private ResolvedTeaching resolveTeaching(String enseignementsJson, String matiere, List<String> groupes) {
+        if (enseignementsJson == null || enseignementsJson.isBlank()) {
+            return new ResolvedTeaching(cleanFreeText(matiere, "La matière"), cleanGroupes(groupes), List.of());
+        }
+        List<ProfessorAssignment> rawList;
+        try {
+            rawList = JSON.readValue(enseignementsJson, ASSIGNMENTS_TYPE);
+        } catch (Exception ex) {
+            throw bad("Format des affectations (niveaux, groupes, matières) invalide.");
+        }
+        if (rawList == null || rawList.isEmpty()) {
+            throw bad("Sélectionnez au moins un niveau.");
+        }
+
+        LinkedHashMap<String, ProfessorAssignment> byNiveau = new LinkedHashMap<>();
+        LinkedHashMap<String, String> allMatieres = new LinkedHashMap<>();
+        LinkedHashMap<String, String> allGroupes = new LinkedHashMap<>();
+
+        for (ProfessorAssignment item : rawList) {
+            if (item == null) {
+                continue;
+            }
+            String niveau = cleanFreeText(item.niveau(), "Le niveau");
+            Set<String> levelGroupes = cleanUniqueList(item.groupes(), "Le groupe (" + niveau + ")", MAX_GROUPE_LENGTH, "Ajoutez au moins un groupe pour " + niveau + ".");
+            Set<String> levelMatieres = cleanUniqueList(item.matieres(), "La matière (" + niveau + ")", 100, "Ajoutez au moins une matière pour " + niveau + ".");
+
+            byNiveau.put(niveau.toLowerCase(Locale.ROOT), new ProfessorAssignment(niveau, List.copyOf(levelGroupes), List.copyOf(levelMatieres)));
+            for (String g : levelGroupes) {
+                allGroupes.putIfAbsent(g.toLowerCase(Locale.ROOT), g);
+            }
+            for (String m : levelMatieres) {
+                allMatieres.putIfAbsent(m.toLowerCase(Locale.ROOT), m);
+            }
+        }
+        if (byNiveau.isEmpty()) {
+            throw bad("Sélectionnez au moins un niveau.");
+        }
+        if (allGroupes.size() > MAX_GROUPES) {
+            throw bad("Maximum " + MAX_GROUPES + " groupes par professeur.");
+        }
+
+        String summary = String.join(", ", allMatieres.values());
+        if (summary.length() > MAX_MATIERE_SUMMARY) {
+            summary = summary.substring(0, MAX_MATIERE_SUMMARY - 1) + "…";
+        }
+        return new ResolvedTeaching(summary, new LinkedHashSet<>(allGroupes.values()), List.copyOf(byNiveau.values()));
+    }
+
+    private Set<String> cleanUniqueList(List<String> raw, String itemLabel, int maxLen, String emptyMsg) {
+        LinkedHashMap<String, String> unique = new LinkedHashMap<>();
+        if (raw != null) {
+            for (String item : raw) {
+                if (item == null || item.isBlank()) {
+                    continue;
+                }
+                for (String part : item.split(",")) {
+                    if (part.isBlank()) {
+                        continue;
+                    }
+                    String cleaned = cleanFreeText(part, itemLabel);
+                    if (cleaned.length() > maxLen) {
+                        throw bad(itemLabel + " ne doit pas dépasser " + maxLen + " caractères.");
+                    }
+                    unique.putIfAbsent(cleaned.toLowerCase(Locale.ROOT), cleaned);
+                }
+            }
+        }
+        if (unique.isEmpty()) {
+            throw bad(emptyMsg);
         }
         return new LinkedHashSet<>(unique.values());
     }

@@ -1,7 +1,10 @@
 package com.smartcollab.admin.model;
 
+import com.smartcollab.admin.dto.ProfessorAssignment;
 import java.time.OffsetDateTime;
+import java.util.ArrayList;
 import java.util.LinkedHashSet;
+import java.util.List;
 import java.util.Set;
 import java.util.UUID;
 
@@ -26,6 +29,7 @@ public class User {
     private String groupe;
     private String matiere;
     private Set<String> groupes = new LinkedHashSet<>();
+    private List<ProfessorAssignment> enseignements = new ArrayList<>();
     private String avatarUrl;
     private String bio;
     private String phone;
@@ -84,6 +88,9 @@ public class User {
 
     public Set<String> getGroupes() { return groupes; }
     public void setGroupes(Set<String> groupes) { this.groupes = groupes == null ? new LinkedHashSet<>() : groupes; }
+
+    public List<ProfessorAssignment> getEnseignements() { return enseignements; }
+    public void setEnseignements(List<ProfessorAssignment> enseignements) { this.enseignements = enseignements == null ? new ArrayList<>() : new ArrayList<>(enseignements); }
 
     public String getAvatarUrl() { return avatarUrl; }
     public void setAvatarUrl(String avatarUrl) { this.avatarUrl = avatarUrl; }

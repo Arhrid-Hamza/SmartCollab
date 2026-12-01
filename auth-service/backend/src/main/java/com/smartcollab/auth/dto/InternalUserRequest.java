@@ -25,5 +25,6 @@ public record InternalUserRequest(
         List<String> groupes,
         String avatarUrl,
         String bio,
-        String phone
+        String phone,
+        List<ProfessorAssignment> enseignements
 ) {}

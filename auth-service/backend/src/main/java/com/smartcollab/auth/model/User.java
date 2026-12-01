@@ -1,10 +1,13 @@
 package com.smartcollab.auth.model;
 
+import com.smartcollab.auth.dto.ProfessorAssignment;
 import jakarta.persistence.*;
 import org.hibernate.annotations.JdbcTypeCode;
 import org.hibernate.type.SqlTypes;
 import java.time.OffsetDateTime;
+import java.util.ArrayList;
 import java.util.LinkedHashSet;
+import java.util.List;
 import java.util.Set;
 import java.util.UUID;
 
@@ -53,7 +56,7 @@ public class User {
     @Column(name = "groupe", length = 50)
     private String groupe;
 
-    @Column(name = "matiere", length = 150)
+    @Column(name = "matiere", length = 500)
     private String matiere;
 
     @Column(name = "phone", length = 30)
@@ -64,6 +67,11 @@ public class User {
     @CollectionTable(name = "user_groupes", joinColumns = @JoinColumn(name = "user_id"))
     @Column(name = "groupe", length = 60)
     private Set<String> groupes = new LinkedHashSet<>();
+
+    // Affectations structurées par niveau (niveau -> groupes + matières)
+    @Convert(converter = ProfessorAssignmentsConverter.class)
+    @Column(name = "enseignements", columnDefinition = "TEXT")
+    private List<ProfessorAssignment> enseignements = new ArrayList<>();
 
     @Column(name = "avatar_url", columnDefinition = "MEDIUMTEXT")
     private String avatarUrl;
@@ -263,6 +271,14 @@ public class User {
 
     public void setPhone(String phone) {
         this.phone = phone;
+    }
+
+    public List<ProfessorAssignment> getEnseignements() {
+        return enseignements;
+    }
+
+    public void setEnseignements(List<ProfessorAssignment> enseignements) {
+        this.enseignements = enseignements == null ? new ArrayList<>() : new ArrayList<>(enseignements);
     }
 
     public OffsetDateTime getCreatedAt() {

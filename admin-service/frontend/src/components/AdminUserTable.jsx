@@ -78,7 +78,8 @@ export const AdminUserTable = ({ rows = [], view = 'STUDENTS', onSelect, onEdit,
               )}
               {isProf && (
                 <>
-                  <th className="py-3.5 px-3">Matière</th>
+                  <th className="py-3.5 px-3">Niveaux</th>
+                  <th className="py-3.5 px-3">Matières</th>
                   <th className="py-3.5 px-3">Groupes</th>
                 </>
               )}
@@ -180,13 +181,57 @@ export const AdminUserTable = ({ rows = [], view = 'STUDENTS', onSelect, onEdit,
 
                   {isProf && (
                     <>
+                      <td className="py-3 px-3 max-w-[200px]">
+                        {(u.enseignements || []).length > 0 ? (
+                          <div className="flex flex-wrap gap-1">
+                            {u.enseignements.map((e) => (
+                              <span
+                                key={e.niveau}
+                                className="inline-block px-2 py-0.5 rounded-full text-[11px] font-semibold bg-emerald-100/80 text-emerald-900"
+                              >
+                                {e.niveau}
+                              </span>
+                            ))}
+                          </div>
+                        ) : (
+                          <span className="text-xs text-slate-400">—</span>
+                        )}
+                      </td>
                       <td className="py-3 px-3 max-w-[240px]">
-                        <span className="block truncate text-xs font-medium text-slate-800" title={u.matiere || ''}>
-                          {u.matiere || '—'}
-                        </span>
+                        {(u.enseignements || []).length > 0 ? (
+                          <div className="space-y-1 text-xs">
+                            {u.enseignements.map((e) => (
+                              <div key={e.niveau} className="truncate" title={`${e.niveau} : ${(e.matieres || []).join(', ')}`}>
+                                <span className="font-semibold text-[#15885a]">{e.niveau} :</span>{' '}
+                                <span className="text-slate-800">{(e.matieres || []).join(', ')}</span>
+                              </div>
+                            ))}
+                          </div>
+                        ) : (
+                          <span className="block truncate text-xs font-medium text-slate-800" title={u.matiere || ''}>
+                            {u.matiere || '—'}
+                          </span>
+                        )}
                       </td>
                       <td className="py-3 px-3 max-w-[260px]">
-                        {groupes.length > 0 ? (
+                        {(u.enseignements || []).length > 0 ? (
+                          <div className="space-y-1">
+                            {u.enseignements.map((e) => (
+                              <div key={e.niveau} className="flex flex-wrap items-center gap-1">
+                                {(e.groupes || []).map((g) => (
+                                  <span
+                                    key={`${e.niveau}-${g}`}
+                                    title={`${e.niveau} · ${g}`}
+                                    className="inline-block px-2 py-0.5 rounded-full text-[11px] font-semibold"
+                                    style={{ backgroundColor: `${GREEN}14`, color: GREEN }}
+                                  >
+                                    {g}
+                                  </span>
+                                ))}
+                              </div>
+                            ))}
+                          </div>
+                        ) : groupes.length > 0 ? (
                           <div className="flex flex-wrap gap-1">
                             {groupes.map((g) => (
                               <span
@@ -218,7 +263,9 @@ export const AdminUserTable = ({ rows = [], view = 'STUDENTS', onSelect, onEdit,
                         </span>
                       </td>
                       <td className="py-3 px-3 whitespace-nowrap text-xs text-slate-700">
-                        {prof ? '—' : [u.niveau, u.groupe].filter(Boolean).join(' · ') || '—'}
+                        {prof
+                          ? (u.enseignements || []).map((e) => e.niveau).join(', ') || '—'
+                          : [u.niveau, u.groupe].filter(Boolean).join(' · ') || '—'}
                       </td>
                     </>
                   )}

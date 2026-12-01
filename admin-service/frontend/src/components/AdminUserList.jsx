@@ -56,8 +56,13 @@ export const AdminUserList = ({ view = 'STUDENTS', campus = 'ORANGER', search = 
   const [bulkEditing, setBulkEditing] = useState(null);
   // Onglet actif pour Étudiants / Professeurs : 'STATS' (statistiques) ou 'TABLE' (tableau complet)
   const [displayMode, setDisplayMode] = useState(view === 'PROFESSORS' ? 'TABLE' : 'STATS');
+  // Pour la vue "Tous" : affiche tous les campus par défaut, avec possibilité de filtrer sur le campus sélectionné ou par rôle
+  const [allCampuses, setAllCampuses] = useState(true);
+  const [roleFilter, setRoleFilter] = useState('ALL');
   useEffect(() => {
     setDisplayMode(view === 'PROFESSORS' ? 'TABLE' : 'STATS');
+    setAllCampuses(true);
+    setRoleFilter('ALL');
   }, [view]);
   const config = VIEWS[view] || VIEWS.STUDENTS;
   const Icon = config.icon;
@@ -83,16 +88,35 @@ export const AdminUserList = ({ view = 'STUDENTS', campus = 'ORANGER', search = 
 
   const rows = useMemo(() => {
     const code = BACKEND_CAMPUS[campus] || campus;
+    const scopeAllCampuses = view === 'ALL' && allCampuses;
     return users
-      .filter((u) => u.campus === code && u.role !== 'ADMIN' && (!config.role || u.role === config.role))
+      .filter((u) => (scopeAllCampuses || u.campus === code) && u.role !== 'ADMIN')
+      .filter((u) => {
+        if (config.role) return u.role === config.role;
+        return roleFilter === 'ALL' || u.role === roleFilter;
+      })
       .filter((u) => {
         if (!q) return true;
         if (looksLikeMatricule) return (u.matricule || '').toLowerCase() === q;
-        return [u.firstName, u.lastName, `${u.firstName} ${u.lastName}`, u.email, u.phone, u.matricule, u.groupe, ...(u.groupes || []), u.filiere, u.niveau, u.matiere]
+        return [
+          u.firstName,
+          u.lastName,
+          `${u.firstName} ${u.lastName}`,
+          u.email,
+          u.phone,
+          u.matricule,
+          u.groupe,
+          ...(u.groupes || []),
+          ...(u.enseignements || []).flatMap((e) => [e.niveau, ...(e.groupes || []), ...(e.matieres || [])]),
+          u.filiere,
+          u.niveau,
+          u.matiere,
+          u.campus,
+        ]
           .filter(Boolean)
           .some((v) => String(v).toLowerCase().includes(q));
       });
-  }, [users, campus, config.role, q, looksLikeMatricule, view]);
+  }, [users, campus, config.role, q, looksLikeMatricule, view, allCampuses, roleFilter]);
 
   // Recherche étudiants :
   //  1. matricule complet et exact (tous campus)  -> carte
@@ -259,12 +283,12 @@ export const AdminUserList = ({ view = 'STUDENTS', campus = 'ORANGER', search = 
             </span>
           </div>
           <p className="text-xs text-slate-600 inline-flex items-center gap-1 mt-0.5">
-            <MapPin className="w-3.5 h-3.5" /> EMSI {campusLabel}
+            <MapPin className="w-3.5 h-3.5" /> {view === 'ALL' && allCampuses ? 'Tous les campus EMSI' : `EMSI ${campusLabel}`}
           </p>
         </div>
       </div>
 
-      {isPeople && (
+      {isPeople ? (
         <div
           role="tablist"
           aria-label="Mode d'affichage"
@@ -292,6 +316,53 @@ export const AdminUserList = ({ view = 'STUDENTS', campus = 'ORANGER', search = 
               </button>
             );
           })}
+        </div>
+      ) : (
+        <div className="flex flex-wrap items-center gap-2">
+          <div className="inline-flex items-center gap-1 p-1 rounded-full bg-white/75 border border-white/90 shadow-sm">
+            {[
+              { id: 'ALL', label: 'Tous' },
+              { id: 'STUDENT', label: 'Étudiants' },
+              { id: 'PROFESSOR', label: 'Professeurs' },
+            ].map(({ id, label }) => {
+              const active = roleFilter === id;
+              return (
+                <button
+                  key={id}
+                  type="button"
+                  onClick={() => setRoleFilter(id)}
+                  style={active ? { backgroundColor: GREEN } : undefined}
+                  className={`px-3.5 py-1.5 rounded-full text-xs font-semibold transition-all cursor-pointer ${
+                    active ? 'text-white shadow-sm' : 'text-slate-600 hover:text-[#15885a] hover:bg-emerald-50/70'
+                  }`}
+                >
+                  {label}
+                </button>
+              );
+            })}
+          </div>
+
+          <div className="inline-flex items-center gap-1 p-1 rounded-full bg-white/75 border border-white/90 shadow-sm">
+            {[
+              { id: true, label: 'Tous les campus' },
+              { id: false, label: `EMSI ${campusLabel}` },
+            ].map(({ id, label }) => {
+              const active = allCampuses === id;
+              return (
+                <button
+                  key={label}
+                  type="button"
+                  onClick={() => setAllCampuses(id)}
+                  style={active ? { backgroundColor: GREEN } : undefined}
+                  className={`px-3.5 py-1.5 rounded-full text-xs font-semibold transition-all cursor-pointer ${
+                    active ? 'text-white shadow-sm' : 'text-slate-600 hover:text-[#15885a] hover:bg-emerald-50/70'
+                  }`}
+                >
+                  {label}
+                </button>
+              );
+            })}
+          </div>
         </div>
       )}
     </motion.div>

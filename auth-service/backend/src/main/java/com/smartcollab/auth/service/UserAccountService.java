@@ -133,6 +133,7 @@ public class UserAccountService {
         user.setAvatarUrl(r.avatarUrl());
         user.setBio(r.bio());
         user.setPhone(r.phone());
+        user.setEnseignements(r.enseignements());
     }
 
     private String cleanEmail(String email) {

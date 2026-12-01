@@ -24,5 +24,6 @@ public record UserDto(
     String bio,
     String phone,
     OffsetDateTime createdAt,
-    List<String> groupes
+    List<String> groupes,
+    List<ProfessorAssignment> enseignements
 ) {}

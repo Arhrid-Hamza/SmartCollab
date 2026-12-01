@@ -9,8 +9,6 @@ import {
   ChevronDown,
   BookOpen,
   Phone,
-  Users,
-  Plus,
   MapPin,
   AlertCircle,
   Check,
@@ -19,7 +17,8 @@ import {
 } from 'lucide-react';
 import api, { assetUrl } from '../api/client';
 import { CAMPUSES, BACKEND_CAMPUS } from './AdminCampusPanel';
-import { preparePng, cleanName, cleanFree, cleanPhone, inputClass, Field, FORM_GREEN as GREEN } from './AdminStudentForm';
+import { preparePng, cleanName, cleanPhone, inputClass, Field, FORM_GREEN as GREEN } from './AdminStudentForm';
+import { ProfessorTeachingSelector, finalizeAssignments, initialAssignmentsFromProfessor } from './ProfessorTeachingSelector';
 
 const MAX_GROUPES = 20;
 const MAX_GROUPE_LENGTH = 50;
@@ -40,10 +39,8 @@ const errorMessage = (err) => {
 export const AdminProfessorEditForm = ({ professor: student, onCancel, onSaved }) => {
   const [lastName, setLastName] = useState(student.lastName || '');
   const [firstName, setFirstName] = useState(student.firstName || '');
-  const [matiere, setMatiere] = useState(student.matiere || '');
   const [phone, setPhone] = useState(student.phone || '');
-  const [groupes, setGroupes] = useState(student.groupes || []);
-  const [groupeInput, setGroupeInput] = useState('');
+  const [assignments, setAssignments] = useState(() => initialAssignmentsFromProfessor(student));
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
 
@@ -69,25 +66,6 @@ export const AdminProfessorEditForm = ({ professor: student, onCancel, onSaved }
     };
   }, [preview]);
 
-  // ----- Groupes : un professeur peut en avoir plusieurs -----
-  const addGroupes = (raw, current = groupes) => {
-    const next = [...current];
-    for (const part of raw.split(',')) {
-      const g = part.trim().replace(/\s+/g, ' ').slice(0, MAX_GROUPE_LENGTH);
-      if (!g) continue;
-      if (next.length >= MAX_GROUPES) break;
-      if (next.some((x) => x.toLowerCase() === g.toLowerCase())) continue;
-      next.push(g);
-    }
-    return next;
-  };
-  const commitGroupe = () => {
-    if (!groupeInput.trim()) return;
-    setGroupes(addGroupes(groupeInput));
-    setGroupeInput('');
-  };
-  const removeGroupe = (g) => setGroupes((list) => list.filter((x) => x !== g));
-
   const pickPhoto = async (file) => {
     setPhotoError('');
     if (!file) return;
@@ -112,18 +90,17 @@ export const AdminProfessorEditForm = ({ professor: student, onCancel, onSaved }
     setError('');
 
     if (!lastName.trim() || !firstName.trim()) return setError('Le nom et le prénom sont obligatoires.');
-    if (!matiere.trim()) return setError('La matière est obligatoire.');
-    // Un groupe tapé mais pas encore validé (Entrée / "Ajouter") est pris en compte
-    const finalGroupes = addGroupes(groupeInput);
-    if (finalGroupes.length === 0) return setError('Ajoutez au moins un groupe.');
+    const resolved = finalizeAssignments(assignments);
+    if (resolved.error) return setError(resolved.error);
     if (!CAMPUSES.some((c) => c.id === campusId)) return setError('Choisissez le campus.');
     if (password && password.trim().length < 8) return setError('Le mot de passe doit contenir au moins 8 caractères.');
 
     const fd = new FormData();
     fd.append('lastName', lastName.trim());
     fd.append('firstName', firstName.trim());
-    fd.append('matiere', matiere.trim());
-    finalGroupes.forEach((g) => fd.append('groupes', g));
+    fd.append('matiere', resolved.matiereSummary);
+    resolved.groupes.forEach((g) => fd.append('groupes', g));
+    fd.append('enseignements', JSON.stringify(resolved.enseignements));
     fd.append('campus', BACKEND_CAMPUS[campusId] || campusId);
     fd.append('phone', phone.trim());
     if (password.trim()) fd.append('password', password.trim());
@@ -266,87 +243,7 @@ export const AdminProfessorEditForm = ({ professor: student, onCancel, onSaved }
               </div>
             </Field>
 
-            <Field label="Matière enseignée" required index={2} className="sm:col-span-2">
-              <div className="relative">
-                <BookOpen className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
-                <input
-                  type="text"
-                  value={matiere}
-                  onChange={(e) => setMatiere(cleanFree(e.target.value))}
-                  className={`${inputClass} pl-9`}
-                  autoComplete="off"
-                />
-              </div>
-            </Field>
-
-            {/* Plusieurs groupes */}
-            <div className="form-in sm:col-span-2" style={{ animationDelay: `${0.25 + 3 * 0.07}s` }}>
-              <span className="block text-xs font-semibold text-slate-600 mb-1">
-                Groupes <span className="text-rose-500">*</span>
-                <span className="font-normal text-slate-500"> · un professeur peut en avoir plusieurs</span>
-              </span>
-              <div className="flex gap-2">
-                <div className="relative flex-1">
-                  <Users className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
-                  <input
-                    type="text"
-                    value={groupeInput}
-                    onChange={(e) => {
-                      const v = cleanFree(e.target.value).slice(0, MAX_GROUPE_LENGTH + 1);
-                      if (v.includes(',')) {
-                        setGroupes(addGroupes(v));
-                        setGroupeInput('');
-                      } else {
-                        setGroupeInput(v);
-                      }
-                    }}
-                    onKeyDown={(e) => {
-                      if (e.key === 'Enter') {
-                        e.preventDefault();
-                        commitGroupe();
-                      } else if (e.key === 'Backspace' && !groupeInput && groupes.length) {
-                        setGroupes((list) => list.slice(0, -1));
-                      }
-                    }}
-                    className={`${inputClass} pl-9`}
-                    placeholder="Ex. 5DSIO G1  (Entrée pour ajouter)"
-                    autoComplete="off"
-                  />
-                </div>
-                <button
-                  type="button"
-                  onClick={commitGroupe}
-                  disabled={!groupeInput.trim() || groupes.length >= MAX_GROUPES}
-                  className="inline-flex items-center gap-1.5 px-4 rounded-xl text-sm font-semibold text-white shadow-sm hover:brightness-110 disabled:opacity-40 disabled:cursor-not-allowed transition cursor-pointer"
-                  style={{ backgroundColor: GREEN }}
-                >
-                  <Plus className="w-4 h-4" />
-                  Ajouter
-                </button>
-              </div>
-
-              {groupes.length > 0 && (
-                <div className="mt-2.5 flex flex-wrap gap-2" aria-live="polite">
-                  {groupes.map((g) => (
-                    <span
-                      key={g}
-                      className="success-pop inline-flex items-center gap-1.5 pl-3 pr-1.5 py-1 rounded-full text-sm font-semibold border"
-                      style={{ backgroundColor: `${GREEN}14`, color: GREEN, borderColor: `${GREEN}55` }}
-                    >
-                      {g}
-                      <button
-                        type="button"
-                        onClick={() => removeGroupe(g)}
-                        aria-label={`Retirer le groupe ${g}`}
-                        className="inline-flex items-center justify-center w-5 h-5 rounded-full hover:bg-rose-100 hover:text-rose-600 transition-colors cursor-pointer"
-                      >
-                        <X className="w-3.5 h-3.5" />
-                      </button>
-                    </span>
-                  ))}
-                </div>
-              )}
-            </div>
+            <ProfessorTeachingSelector assignments={assignments} onChange={setAssignments} campusId={campusId} />
 
             <Field label="Campus" required index={5} className="sm:col-span-2">
               <div className="relative">

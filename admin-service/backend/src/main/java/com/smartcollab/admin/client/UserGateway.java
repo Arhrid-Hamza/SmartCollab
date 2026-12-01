@@ -90,7 +90,8 @@ public class UserGateway {
         return new UserDto(u.getId(), u.getEmail(), u.getFirstName(), u.getLastName(), u.getRole(), u.getSexe(),
                 u.getCampus(), u.getMatricule(), u.getFiliere(), u.getNiveau(), u.getGroupe(), u.getMatiere(),
                 u.getAvatarUrl(), u.getMatricule(), u.getBio(), u.getPhone(), u.getCreatedAt(),
-                u.getGroupes().stream().sorted().toList());
+                u.getGroupes().stream().sorted().toList(),
+                u.getEnseignements() == null ? List.of() : List.copyOf(u.getEnseignements()));
     }
 
     static User fromDto(UserDto d) {
@@ -108,6 +109,7 @@ public class UserGateway {
         u.setGroupe(d.groupe());
         u.setMatiere(d.matiere());
         u.setGroupes(d.groupes() == null ? new LinkedHashSet<>() : new LinkedHashSet<>(d.groupes()));
+        u.setEnseignements(d.enseignements());
         u.setAvatarUrl(d.avatarUrl());
         u.setBio(d.bio());
         u.setPhone(d.phone());
@@ -131,6 +133,7 @@ public class UserGateway {
         m.put("groupe", u.getGroupe());
         m.put("matiere", u.getMatiere());
         m.put("groupes", new ArrayList<>(u.getGroupes()));
+        m.put("enseignements", u.getEnseignements() == null ? List.of() : new ArrayList<>(u.getEnseignements()));
         m.put("avatarUrl", u.getAvatarUrl());
         m.put("bio", u.getBio());
         m.put("phone", u.getPhone());
