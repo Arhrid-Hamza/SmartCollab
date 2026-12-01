@@ -1,9 +1,10 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { AnimatePresence } from 'motion/react';
-import { GraduationCap, BookOpen, Users, MapPin, SearchX } from 'lucide-react';
+import { AnimatePresence, motion } from 'motion/react';
+import { GraduationCap, BookOpen, Users, MapPin, SearchX, BarChart3, Table2 } from 'lucide-react';
 import api from '../api/client';
 import { CAMPUSES, BACKEND_CAMPUS } from './AdminCampusPanel';
-import { StudentStats } from './StudentStats';
+import { StudentStats, ProfessorStats } from './StudentStats';
+import { AdminUserTable } from './AdminUserTable';
 import { StudentCardGrid, StudentResultList, BackToListButton } from './StudentCard';
 import { StudentCardSkeleton } from './StudentCardSkeleton';
 import { AdminStudentEditForm } from './AdminStudentEditForm';
@@ -11,6 +12,7 @@ import { AdminBulkEditForm } from './AdminBulkEditForm';
 import { AdminProfessorEditForm } from './AdminProfessorEditForm';
 import { AdminProfessorBulkEditForm } from './AdminProfessorBulkEditForm';
 import { ConfirmDeleteDialog } from './ConfirmDeleteDialog';
+import CountUp from './CountUp';
 
 const GREEN = '#15885a';
 
@@ -52,6 +54,11 @@ export const AdminUserList = ({ view = 'STUDENTS', campus = 'ORANGER', search = 
   const [selectMode, setSelectMode] = useState(false);
   const [selectedIds, setSelectedIds] = useState(() => new Set());
   const [bulkEditing, setBulkEditing] = useState(null);
+  // Onglet actif pour Étudiants / Professeurs : 'STATS' (statistiques) ou 'TABLE' (tableau complet)
+  const [displayMode, setDisplayMode] = useState(view === 'PROFESSORS' ? 'TABLE' : 'STATS');
+  useEffect(() => {
+    setDisplayMode(view === 'PROFESSORS' ? 'TABLE' : 'STATS');
+  }, [view]);
   const config = VIEWS[view] || VIEWS.STUDENTS;
   const Icon = config.icon;
   const isProf = view === 'PROFESSORS';
@@ -81,7 +88,7 @@ export const AdminUserList = ({ view = 'STUDENTS', campus = 'ORANGER', search = 
       .filter((u) => {
         if (!q) return true;
         if (looksLikeMatricule) return (u.matricule || '').toLowerCase() === q;
-        return [u.firstName, u.lastName, `${u.firstName} ${u.lastName}`, u.email, u.matricule, u.groupe, ...(u.groupes || []), u.filiere, u.niveau, u.matiere]
+        return [u.firstName, u.lastName, `${u.firstName} ${u.lastName}`, u.email, u.phone, u.matricule, u.groupe, ...(u.groupes || []), u.filiere, u.niveau, u.matiere]
           .filter(Boolean)
           .some((v) => String(v).toLowerCase().includes(q));
       });
@@ -169,15 +176,26 @@ export const AdminUserList = ({ view = 'STUDENTS', campus = 'ORANGER', search = 
     </>
   );
 
+  // Édition individuelle / suppression accessibles depuis les tableaux et les cartes (toutes vues)
+  if (!loading && editing) {
+    return editing.role === 'PROFESSOR' ? (
+      <AdminProfessorEditForm professor={editing} onCancel={() => setEditing(null)} onSaved={handleSaved} />
+    ) : (
+      <AdminStudentEditForm student={editing} onCancel={() => setEditing(null)} onSaved={handleSaved} />
+    );
+  }
+
+  if (!loading && selected && !isPeople) {
+    return withDialog(
+      <div>
+        <BackToListButton onClick={() => setSelected(null)} />
+        <StudentCardGrid students={[selected]} query={search} kind="nom" hideHeading onEdit={setEditing} onDelete={setDeleting} />
+      </div>
+    );
+  }
+
   if (isPeople && !loading) {
     const { kind, list } = studentSearch;
-    if (editing) {
-      return isProf ? (
-        <AdminProfessorEditForm professor={editing} onCancel={() => setEditing(null)} onSaved={handleSaved} />
-      ) : (
-        <AdminStudentEditForm student={editing} onCancel={() => setEditing(null)} onSaved={handleSaved} />
-      );
-    }
     if (bulkEditing) {
       if (isProf) {
         const matieres = [...new Set(users.filter((u) => u.role === 'PROFESSOR').map((u) => u.matiere).filter(Boolean))];
@@ -186,7 +204,7 @@ export const AdminUserList = ({ view = 'STUDENTS', campus = 'ORANGER', search = 
       const suggestions = [...new Set(users.filter((u) => u.role === 'STUDENT').map((u) => u.filiere).filter(Boolean))];
       return <AdminBulkEditForm students={bulkEditing} suggestions={suggestions} onCancel={() => setBulkEditing(null)} onSaved={handleBulkSaved} />;
     }
-    if (searching) return <StudentCardSkeleton />;
+    if (searching && displayMode === 'STATS') return <StudentCardSkeleton />;
     if (selected) {
       return withDialog(
         <div>
@@ -195,86 +213,114 @@ export const AdminUserList = ({ view = 'STUDENTS', campus = 'ORANGER', search = 
         </div>
       );
     }
-    if (kind === 'matricule' || kind === 'email') {
-      return withDialog(<StudentCardGrid students={list} query={search} kind={kind} onEdit={setEditing} onDelete={setDeleting} />);
+    if (displayMode === 'STATS' && q) {
+      if (kind === 'matricule' || kind === 'email') {
+        return withDialog(<StudentCardGrid students={list} query={search} kind={kind} onEdit={setEditing} onDelete={setDeleting} />);
+      }
+      if (kind === 'nom' && list.length === 1) {
+        return withDialog(<StudentCardGrid students={list} query={search} kind="nom" onEdit={setEditing} onDelete={setDeleting} />);
+      }
+      if (kind === 'nom' && list.length > 1) {
+        return (
+          <StudentResultList
+            students={list}
+            query={search}
+            onSelect={setSelected}
+            variant={isProf ? 'professor' : 'student'}
+            selectMode={selectMode}
+            onToggleMode={toggleMode}
+            selectedIds={selectedIds}
+            onToggleOne={toggleOne}
+            onToggleAll={() => setSelectedIds((cur) => (cur.size === list.length ? new Set() : new Set(list.map((s) => s.id))))}
+            onBulkEdit={() => setBulkEditing(list.filter((s) => selectedIds.has(s.id)))}
+          />
+        );
+      }
+      if (rows.length === 0) return <NoResult label={config.none} query={search} />;
     }
-    if (kind === 'nom' && list.length === 1) {
-      return withDialog(<StudentCardGrid students={list} query={search} kind="nom" onEdit={setEditing} onDelete={setDeleting} />);
-    }
-    if (kind === 'nom' && list.length > 1) {
-      return (
-        <StudentResultList
-          students={list}
-          query={search}
-          onSelect={setSelected}
-          variant={isProf ? 'professor' : 'student'}
-          selectMode={selectMode}
-          onToggleMode={toggleMode}
-          selectedIds={selectedIds}
-          onToggleOne={toggleOne}
-          onToggleAll={() => setSelectedIds((cur) => (cur.size === list.length ? new Set() : new Set(list.map((s) => s.id))))}
-          onBulkEdit={() => setBulkEditing(list.filter((s) => selectedIds.has(s.id)))}
-        />
-      );
-    }
-    if (q && rows.length === 0) return <NoResult label={config.none} query={search} />;
-    if (!isProf) return <StudentStats rows={rows} campusLabel={campusLabel} />;
-    // Professeurs sans recherche : on retombe sur la liste simple ci-dessous (un clic ouvre la carte)
   }
 
-  return (
-    <section className="bg-white/40 backdrop-blur-xl backdrop-saturate-150 rounded-2xl border border-white/70 shadow-[0_8px_32px_rgba(21,136,90,0.18),inset_0_1px_0_rgba(255,255,255,0.8)] p-4 sm:p-6">
-      <div className="flex items-center justify-between gap-3 mb-4">
-        <div className="flex items-center gap-3">
-          <span className="inline-flex items-center justify-center w-11 h-11 rounded-full" style={{ backgroundColor: `${GREEN}1f`, color: GREEN }}>
-            <Icon className="w-6 h-6" />
-          </span>
-          <div>
-            <h2 className="text-lg font-bold text-slate-800 leading-tight">{config.title}</h2>
-            <p className="text-xs text-slate-600 inline-flex items-center gap-1">
-              <MapPin className="w-3.5 h-3.5" /> EMSI {campusLabel}
-            </p>
-          </div>
-        </div>
-        <span className="px-3 py-1 rounded-full text-sm font-bold text-white" style={{ backgroundColor: GREEN }}>
-          {rows.length}
+  const headerCard = (
+    <motion.div
+      initial={{ opacity: 0, y: 16 }}
+      animate={{ opacity: 1, y: 0 }}
+      transition={{ duration: 0.35 }}
+      className="rounded-2xl bg-white/60 backdrop-blur-xl border border-white/70 shadow-[0_8px_32px_rgba(21,136,90,0.14),inset_0_1px_0_rgba(255,255,255,0.8)] p-4 sm:p-5 flex flex-wrap items-center justify-between gap-4"
+    >
+      <div className="flex items-center gap-3">
+        <span className="inline-flex items-center justify-center w-11 h-11 rounded-full" style={{ backgroundColor: `${GREEN}1f`, color: GREEN }}>
+          <Icon className="w-6 h-6" />
         </span>
+        <div>
+          <div className="flex items-center gap-2.5">
+            <h2 className="text-lg font-bold text-slate-800 leading-tight">{config.title}</h2>
+            <span className="px-2.5 py-0.5 rounded-full text-xs font-bold text-white" style={{ backgroundColor: GREEN }}>
+              <CountUp from={0} to={rows.length} duration={0.8} trigger="view" />
+            </span>
+          </div>
+          <p className="text-xs text-slate-600 inline-flex items-center gap-1 mt-0.5">
+            <MapPin className="w-3.5 h-3.5" /> EMSI {campusLabel}
+          </p>
+        </div>
       </div>
 
-      {loading ? (
-        <p className="text-sm text-slate-600 py-8 text-center">Chargement…</p>
-      ) : rows.length === 0 ? (
-        <p className="text-sm text-slate-600 py-8 text-center">{search.trim() ? `${config.none} avec ces caractéristiques.` : 'Aucun utilisateur pour ce campus.'}</p>
-      ) : (
-        <ul className="divide-y divide-white/70 rounded-xl bg-white/55 border border-white/80 overflow-hidden">
-          {rows.map((u) => (
-            <li
-              key={u.id}
-              onClick={isProf ? () => setSelected(u) : undefined}
-              className={`flex items-center gap-3 px-4 py-3 ${isProf ? 'cursor-pointer hover:bg-white/70 transition-colors' : ''}`}
-            >
-              <span
-                className="inline-flex items-center justify-center w-9 h-9 rounded-full text-xs font-bold text-white shrink-0"
-                style={{ backgroundColor: GREEN }}
+      {isPeople && (
+        <div
+          role="tablist"
+          aria-label="Mode d'affichage"
+          className="inline-flex items-center gap-1.5 p-1.5 rounded-full bg-white/75 border border-white/90 shadow-sm"
+        >
+          {[
+            { id: 'STATS', label: 'Statistiques', TabIcon: BarChart3 },
+            { id: 'TABLE', label: isProf ? 'Liste des professeurs' : 'Liste des étudiants', TabIcon: Table2 },
+          ].map(({ id, label, TabIcon }) => {
+            const active = displayMode === id;
+            return (
+              <button
+                key={id}
+                type="button"
+                role="tab"
+                aria-selected={active}
+                onClick={() => setDisplayMode(id)}
+                style={active ? { backgroundColor: GREEN } : undefined}
+                className={`inline-flex items-center gap-2 px-4 py-2 rounded-full text-xs sm:text-sm font-semibold transition-all cursor-pointer ${
+                  active ? 'text-white shadow-sm' : 'text-slate-600 hover:text-[#15885a] hover:bg-emerald-50/70'
+                }`}
               >
-                {(u.firstName?.[0] || '').toUpperCase()}
-                {(u.lastName?.[0] || '').toUpperCase()}
-              </span>
-              <div className="min-w-0 flex-1">
-                <p className="text-sm font-semibold text-slate-800 truncate">
-                  {u.firstName} {u.lastName}
-                </p>
-                <p className="text-xs text-slate-500 truncate">{u.email}</p>
-              </div>
-              <span className="text-xs font-medium text-slate-600 hidden sm:block max-w-[45%] truncate text-right">
-                {u.role === 'STUDENT'
-                  ? [u.filiere, u.niveau].filter(Boolean).join(' · ')
-                  : [u.matiere, (u.groupes || []).join(', ')].filter(Boolean).join(' · ')}
-              </span>
-            </li>
-          ))}
-        </ul>
+                <TabIcon className="w-4 h-4" />
+                {label}
+              </button>
+            );
+          })}
+        </div>
       )}
-    </section>
+    </motion.div>
+  );
+
+  return withDialog(
+    <div className="space-y-6">
+      {headerCard}
+
+      {loading ? (
+        <div className="rounded-2xl bg-white/50 backdrop-blur-xl border border-white/70 p-10 text-center text-sm text-slate-600">
+          Chargement…
+        </div>
+      ) : isPeople && displayMode === 'STATS' ? (
+        isProf ? (
+          <ProfessorStats rows={rows} />
+        ) : (
+          <StudentStats rows={rows} campusLabel={campusLabel} hideHeader />
+        )
+      ) : (
+        <AdminUserTable
+          rows={rows}
+          view={view}
+          onSelect={setSelected}
+          onEdit={setEditing}
+          onDelete={setDeleting}
+          emptyMessage={search.trim() ? `${config.none} avec ces caractéristiques.` : `Aucun ${isProf ? 'professeur' : view === 'STUDENTS' ? 'étudiant' : 'utilisateur'} pour ce campus.`}
+        />
+      )}
+    </div>
   );
 };

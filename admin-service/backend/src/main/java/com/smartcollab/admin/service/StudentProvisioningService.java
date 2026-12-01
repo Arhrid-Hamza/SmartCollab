@@ -54,6 +54,7 @@ public class StudentProvisioningService {
 
     private static final Pattern PERSON_NAME = Pattern.compile("^\\p{L}[\\p{L} '\\-]{0,49}$");
     private static final Pattern FREE_TEXT = Pattern.compile("^[\\p{L}\\p{N}][\\p{L}\\p{N} .,'/()&+\\-_\u00B7]{0,99}$");
+    private static final Pattern PHONE_PATTERN = Pattern.compile("^[+0-9][0-9 ()\\-.]{5,24}$");
 
     private static final String UPPER = "ABCDEFGHJKLMNPQRSTUVWXYZ";
     private static final String LOWER = "abcdefghijkmnpqrstuvwxyz";
@@ -88,6 +89,7 @@ public class StudentProvisioningService {
             String filiere,
             String niveau,
             String groupe,
+            String phone,
             MultipartFile photo
     ) {
         // ---------- Validation ----------
@@ -98,6 +100,7 @@ public class StudentProvisioningService {
         String filiereClean = cleanFreeText(filiere, "La filière");
         String niveauClean = cleanFreeText(niveau, "Le niveau");
         String groupeClean = cleanFreeText(groupe, "Le groupe");
+        String phoneClean = cleanPhone(phone);
         byte[] photoBytes = readPng(photo);
 
         // ---------- Valeurs générées ----------
@@ -123,6 +126,7 @@ public class StudentProvisioningService {
         student.setFiliere(filiereClean);
         student.setNiveau(niveauClean);
         student.setGroupe(groupeClean);
+        student.setPhone(phoneClean);
         student.setAvatarUrl(avatarUrl);
 
         User saved;
@@ -222,6 +226,21 @@ public class StudentProvisioningService {
 
     private ResponseStatusException bad(String message) {
         return new ResponseStatusException(HttpStatus.BAD_REQUEST, message);
+    }
+
+    /** Valide et normalise un numéro de téléphone optionnel (vide -> null). */
+    static String cleanPhone(String value) {
+        if (value == null) {
+            return null;
+        }
+        String v = value.trim().replaceAll("\\s+", " ");
+        if (v.isEmpty()) {
+            return null;
+        }
+        if (!PHONE_PATTERN.matcher(v).matches()) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Le numéro de téléphone est invalide.");
+        }
+        return v;
     }
 
     // ------------------------------------------------------------------ génération
@@ -333,6 +352,7 @@ public class StudentProvisioningService {
             String niveau,
             String groupe,
             String campusValue,
+            String phone,
             String newPassword,
             MultipartFile photo
     ) {
@@ -348,6 +368,7 @@ public class StudentProvisioningService {
         String filiereClean = cleanFreeText(filiere, "La filière");
         String niveauClean = cleanFreeText(niveau, "Le niveau");
         String groupeClean = cleanFreeText(groupe, "Le groupe");
+        String phoneClean = cleanPhone(phone);
         Campus campus = (campusValue == null || campusValue.isBlank()) ? student.getCampus() : cleanCampus(campusValue);
 
         String rawPassword = newPassword == null ? "" : newPassword.trim();
@@ -369,6 +390,7 @@ public class StudentProvisioningService {
         student.setFiliere(filiereClean);
         student.setNiveau(niveauClean);
         student.setGroupe(groupeClean);
+        student.setPhone(phoneClean);
         student.setCampus(campus);
         if (!rawPassword.isEmpty()) {
             student.setPassword(rawPassword);

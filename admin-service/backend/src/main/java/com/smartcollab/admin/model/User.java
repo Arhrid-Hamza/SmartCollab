@@ -28,6 +28,7 @@ public class User {
     private Set<String> groupes = new LinkedHashSet<>();
     private String avatarUrl;
     private String bio;
+    private String phone;
     private OffsetDateTime createdAt;
 
     public User() {
@@ -89,6 +90,9 @@ public class User {
 
     public String getBio() { return bio; }
     public void setBio(String bio) { this.bio = bio; }
+
+    public String getPhone() { return phone; }
+    public void setPhone(String phone) { this.phone = phone; }
 
     public OffsetDateTime getCreatedAt() { return createdAt; }
     public void setCreatedAt(OffsetDateTime createdAt) { this.createdAt = createdAt; }

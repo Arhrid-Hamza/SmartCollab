@@ -48,15 +48,16 @@ public class AdminStudentController {
             @RequestParam(value = "filiere", required = false) String filiere,
             @RequestParam(value = "niveau", required = false) String niveau,
             @RequestParam(value = "groupe", required = false) String groupe,
+            @RequestParam(value = "phone", required = false) String phone,
             @RequestParam(value = "photo", required = false) MultipartFile photo
     ) {
         StudentCreatedResponse created = provisioningService.createStudent(
-                lastName, firstName, sexe, campus, filiere, niveau, groupe, photo);
+                lastName, firstName, sexe, campus, filiere, niveau, groupe, phone, photo);
         audit.record("CREATE_STUDENT", created.user().id(), created.email(), null);
         return ResponseEntity.status(HttpStatus.CREATED).body(created);
     }
 
-    /** Modification d'un étudiant (multipart) : nom, prénom, filière, niveau, groupe, campus ; mot de passe et photo optionnels. */
+    /** Modification d'un étudiant (multipart) : nom, prénom, filière, niveau, groupe, téléphone, campus ; mot de passe et photo optionnels. */
     @PutMapping(value = "/{id}", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
     public ResponseEntity<UserDto> updateStudent(
             @PathVariable UUID id,
@@ -66,11 +67,12 @@ public class AdminStudentController {
             @RequestParam(value = "niveau", required = false) String niveau,
             @RequestParam(value = "groupe", required = false) String groupe,
             @RequestParam(value = "campus", required = false) String campus,
+            @RequestParam(value = "phone", required = false) String phone,
             @RequestParam(value = "password", required = false) String password,
             @RequestParam(value = "photo", required = false) MultipartFile photo
     ) {
         UserDto updated = provisioningService.updateStudent(
-                id, lastName, firstName, filiere, niveau, groupe, campus, password, photo);
+                id, lastName, firstName, filiere, niveau, groupe, campus, phone, password, photo);
         audit.record("UPDATE_STUDENT", id, updated.email(), null);
         return ResponseEntity.ok(updated);
     }

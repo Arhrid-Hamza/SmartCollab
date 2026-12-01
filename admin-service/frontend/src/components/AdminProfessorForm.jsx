@@ -10,6 +10,7 @@ import {
   AlertCircle,
   ArrowRight,
   BookOpen,
+  Phone,
   User,
   UserRound,
   Users,
@@ -18,7 +19,7 @@ import {
 } from 'lucide-react';
 import api, { assetUrl } from '../api/client';
 import { CAMPUSES, BACKEND_CAMPUS } from './AdminCampusPanel';
-import { preparePng, cleanName, cleanFree, inputClass, Field, FORM_GREEN as GREEN } from './AdminStudentForm';
+import { preparePng, cleanName, cleanFree, cleanPhone, inputClass, Field, FORM_GREEN as GREEN } from './AdminStudentForm';
 
 const MAX_GROUPES = 20;
 const MAX_GROUPE_LENGTH = 50;
@@ -87,6 +88,7 @@ export const AdminProfessorForm = ({ initialCampus, onBack }) => {
   const [firstName, setFirstName] = useState('');
   const [sexe, setSexe] = useState('');
   const [matiere, setMatiere] = useState('');
+  const [phone, setPhone] = useState('');
 
   const [groupes, setGroupes] = useState([]);
   const [groupeInput, setGroupeInput] = useState('');
@@ -156,6 +158,7 @@ export const AdminProfessorForm = ({ initialCampus, onBack }) => {
     setFirstName('');
     setSexe('');
     setMatiere('');
+    setPhone('');
     setGroupes([]);
     setGroupeInput('');
     removePhoto();
@@ -184,6 +187,7 @@ export const AdminProfessorForm = ({ initialCampus, onBack }) => {
     fd.append('campus', BACKEND_CAMPUS[campusId] || campusId);
     fd.append('matiere', matiere.trim());
     finalGroupes.forEach((g) => fd.append('groupes', g));
+    if (phone.trim()) fd.append('phone', phone.trim());
     fd.append('photo', photo);
 
     setLoading(true);
@@ -234,6 +238,11 @@ export const AdminProfessorForm = ({ initialCampus, onBack }) => {
             <div className="form-in" style={{ animationDelay: '0.5s' }}>
               <CopyRow icon={KeyRound} label="Mot de passe" value={result.password} mono />
             </div>
+            {created.phone && (
+              <div className="form-in" style={{ animationDelay: '0.55s' }}>
+                <CopyRow icon={Phone} label="Téléphone" value={created.phone} mono />
+              </div>
+            )}
           </div>
 
           <p className="form-in text-xs text-slate-600" style={{ animationDelay: '0.6s' }}>
@@ -359,6 +368,20 @@ export const AdminProfessorForm = ({ initialCampus, onBack }) => {
 
             <Field label="Prénom" required index={1}>
               <input type="text" value={firstName} onChange={(e) => setFirstName(cleanName(e.target.value))} className={inputClass} placeholder="Ex. Karim" autoComplete="off" />
+            </Field>
+
+            <Field label="Téléphone" index={2} className="sm:col-span-2">
+              <div className="relative">
+                <Phone className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                <input
+                  type="tel"
+                  value={phone}
+                  onChange={(e) => setPhone(cleanPhone(e.target.value))}
+                  className={`${inputClass} pl-9`}
+                  placeholder="Ex. +212 6 12 34 56 78"
+                  autoComplete="tel"
+                />
+              </div>
             </Field>
 
             <div className="form-in sm:col-span-2" style={{ animationDelay: `${0.25 + 2 * 0.07}s` }}>

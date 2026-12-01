@@ -89,7 +89,7 @@ public class UserGateway {
     public UserDto toDto(User u) {
         return new UserDto(u.getId(), u.getEmail(), u.getFirstName(), u.getLastName(), u.getRole(), u.getSexe(),
                 u.getCampus(), u.getMatricule(), u.getFiliere(), u.getNiveau(), u.getGroupe(), u.getMatiere(),
-                u.getAvatarUrl(), u.getMatricule(), u.getBio(), u.getCreatedAt(),
+                u.getAvatarUrl(), u.getMatricule(), u.getBio(), u.getPhone(), u.getCreatedAt(),
                 u.getGroupes().stream().sorted().toList());
     }
 
@@ -110,6 +110,7 @@ public class UserGateway {
         u.setGroupes(d.groupes() == null ? new LinkedHashSet<>() : new LinkedHashSet<>(d.groupes()));
         u.setAvatarUrl(d.avatarUrl());
         u.setBio(d.bio());
+        u.setPhone(d.phone());
         u.setCreatedAt(d.createdAt());
         return u;
     }
@@ -132,6 +133,7 @@ public class UserGateway {
         m.put("groupes", new ArrayList<>(u.getGroupes()));
         m.put("avatarUrl", u.getAvatarUrl());
         m.put("bio", u.getBio());
+        m.put("phone", u.getPhone());
         return m;
     }
 }

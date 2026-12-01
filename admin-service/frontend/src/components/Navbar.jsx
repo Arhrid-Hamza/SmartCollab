@@ -56,7 +56,7 @@ const SearchBar = ({ value, onChange, placeholder, loading = false }) => (
   </motion.label>
 );
 
-export const Navbar = ({ onBack, hideSearch = false, search = '', onSearch, searchPlaceholder = 'Rechercher…', searchLoading = false }) => {
+export const Navbar = ({ onBack, onHome, hideSearch = false, search = '', onSearch, searchPlaceholder = 'Rechercher…', searchLoading = false }) => {
   const { user, logout } = useAuth();
 
   const getRoleBadge = (role) => {
@@ -107,6 +107,7 @@ export const Navbar = ({ onBack, hideSearch = false, search = '', onSearch, sear
     return (
       <EmsiBar
         showSocials={false}
+        onLogoClick={onHome || onBack}
         center={
           <AnimatePresence>
             {onBack && !hideSearch && <SearchBar key="search" value={search} onChange={onSearch} placeholder={searchPlaceholder} loading={searchLoading} />}

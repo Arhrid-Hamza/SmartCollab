@@ -93,6 +93,7 @@ public class ProfessorProvisioningService {
             String campusValue,
             String matiere,
             List<String> groupes,
+            String phone,
             MultipartFile photo
     ) {
         // ---------- Validation ----------
@@ -102,6 +103,7 @@ public class ProfessorProvisioningService {
         Campus campus = cleanCampus(campusValue);
         String matiereClean = cleanFreeText(matiere, "La matière");
         Set<String> groupesClean = cleanGroupes(groupes);
+        String phoneClean = StudentProvisioningService.cleanPhone(phone);
         byte[] photoBytes = readPng(photo);
 
         // ---------- Valeurs générées ----------
@@ -125,6 +127,7 @@ public class ProfessorProvisioningService {
         professor.setSexe(gender);
         professor.setMatiere(matiereClean);
         professor.setGroupes(groupesClean);
+        professor.setPhone(phoneClean);
         professor.setAvatarUrl(avatarUrl);
 
         User saved;
@@ -156,6 +159,7 @@ public class ProfessorProvisioningService {
             String matiere,
             List<String> groupes,
             String campusValue,
+            String phone,
             String newPassword,
             MultipartFile photo
     ) {
@@ -169,6 +173,7 @@ public class ProfessorProvisioningService {
         String first = cleanPersonName(firstName, "Le prénom");
         String matiereClean = cleanFreeText(matiere, "La matière");
         Set<String> groupesClean = cleanGroupes(groupes);
+        String phoneClean = StudentProvisioningService.cleanPhone(phone);
         Campus campus = (campusValue == null || campusValue.isBlank()) ? professor.getCampus() : cleanCampus(campusValue);
 
         String rawPassword = newPassword == null ? "" : newPassword.trim();
@@ -188,6 +193,7 @@ public class ProfessorProvisioningService {
         professor.setFirstName(first);
         professor.setMatiere(matiereClean);
         professor.setGroupes(groupesClean);
+        professor.setPhone(phoneClean);
         professor.setCampus(campus);
         if (!rawPassword.isEmpty()) {
             professor.setPassword(rawPassword);

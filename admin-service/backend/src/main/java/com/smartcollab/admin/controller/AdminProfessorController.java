@@ -48,15 +48,16 @@ public class AdminProfessorController {
             @RequestParam(value = "campus", required = false) String campus,
             @RequestParam(value = "matiere", required = false) String matiere,
             @RequestParam(value = "groupes", required = false) List<String> groupes,
+            @RequestParam(value = "phone", required = false) String phone,
             @RequestParam(value = "photo", required = false) MultipartFile photo
     ) {
         ProfessorCreatedResponse created = provisioningService.createProfessor(
-                lastName, firstName, sexe, campus, matiere, groupes, photo);
+                lastName, firstName, sexe, campus, matiere, groupes, phone, photo);
         audit.record("CREATE_PROFESSOR", created.user().id(), created.email(), null);
         return ResponseEntity.status(HttpStatus.CREATED).body(created);
     }
 
-    /** Modification d'un professeur (multipart) : nom, prénom, matière, groupes, campus ; mot de passe et photo optionnels. */
+    /** Modification d'un professeur (multipart) : nom, prénom, matière, groupes, téléphone, campus ; mot de passe et photo optionnels. */
     @PutMapping(value = "/{id}", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
     public ResponseEntity<UserDto> updateProfessor(
             @PathVariable UUID id,
@@ -65,11 +66,12 @@ public class AdminProfessorController {
             @RequestParam(value = "matiere", required = false) String matiere,
             @RequestParam(value = "groupes", required = false) List<String> groupes,
             @RequestParam(value = "campus", required = false) String campus,
+            @RequestParam(value = "phone", required = false) String phone,
             @RequestParam(value = "password", required = false) String password,
             @RequestParam(value = "photo", required = false) MultipartFile photo
     ) {
         UserDto updated = provisioningService.updateProfessor(
-                id, lastName, firstName, matiere, groupes, campus, password, photo);
+                id, lastName, firstName, matiere, groupes, campus, phone, password, photo);
         audit.record("UPDATE_PROFESSOR", id, updated.email(), null);
         return ResponseEntity.ok(updated);
     }

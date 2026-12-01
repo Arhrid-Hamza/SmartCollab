@@ -132,6 +132,7 @@ public class UserAccountService {
         user.setGroupes(r.groupes() == null ? new LinkedHashSet<>() : new LinkedHashSet<>(r.groupes()));
         user.setAvatarUrl(r.avatarUrl());
         user.setBio(r.bio());
+        user.setPhone(r.phone());
     }
 
     private String cleanEmail(String email) {

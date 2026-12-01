@@ -41,5 +41,6 @@ public record RegisterRequest(
     String matiere,
     String avatarUrl,
     String studentIdentifier,
-    String bio
+    String bio,
+    String phone
 ) {}

@@ -22,6 +22,7 @@ public record UserDto(
     String avatarUrl,
     String studentIdentifier,
     String bio,
+    String phone,
     OffsetDateTime createdAt,
     List<String> groupes
 ) {}

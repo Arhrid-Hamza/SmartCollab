@@ -12,6 +12,8 @@ import {
   AlertCircle,
   ArrowRight,
   GraduationCap,
+  Layers,
+  Phone,
   User,
   UserRound,
   Users,
@@ -24,11 +26,21 @@ import { CAMPUSES, BACKEND_CAMPUS } from './AdminCampusPanel';
 const GREEN = '#15885a';
 const MAX_PHOTO = 2 * 1024 * 1024; // 2 Mo
 const NIVEAUX = ['1ère année', '2ème année', '3ème année', '4ème année', '5ème année'];
+const FILIERES_EMSI = [
+  'Ingénierie Informatique et Réseaux (IIR)',
+  'Ingénierie des Automatismes et Informatique Industrielle (IAII)',
+  'Génie Électrique et Systèmes Intelligents (GESI)',
+  'Génie Industriel (GI)',
+  'Génie Civil, Bâtiments et Travaux Publics (GCBTP)',
+  'Génie Financier et Audit (GFA)',
+  'Ingénierie Financière et Audit (IFA)',
+];
 const PNG_MAGIC = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a];
 
 // Saisie filtrée : on retire à la frappe tout caractère non autorisé
 const cleanName = (v) => v.replace(/[^\p{L} '\-]/gu, '').slice(0, 50);
 const cleanFree = (v) => v.replace(/[^\p{L}\p{N} .,'/()&+\-_·]/gu, '').slice(0, 100);
+const cleanPhone = (v) => v.replace(/[^0-9+\- ().]/g, '').slice(0, 25);
 
 // Même règle que le backend : "Éléonore" -> "eleonore", "El Amrani" -> "elamrani"
 const slug = (v) =>
@@ -213,7 +225,7 @@ const StudentRow = ({ index, row, onChange, onRemove, canRemove }) => {
           <input ref={fileRef} type="file" accept="image/png" className="hidden" onChange={(e) => pick(e.target.files?.[0])} />
         </div>
 
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 flex-1 min-w-0">
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 flex-1 min-w-0">
           <input
             type="text"
             value={row.lastName}
@@ -230,6 +242,15 @@ const StudentRow = ({ index, row, onChange, onRemove, canRemove }) => {
             className={inputClass}
             placeholder="Prénom"
             aria-label={`Prénom de l’étudiant ${index + 1}`}
+            autoComplete="off"
+          />
+          <input
+            type="tel"
+            value={row.phone || ''}
+            onChange={(e) => onChange({ phone: cleanPhone(e.target.value) })}
+            className={inputClass}
+            placeholder="Téléphone"
+            aria-label={`Téléphone de l’étudiant ${index + 1}`}
             autoComplete="off"
           />
         </div>
@@ -259,6 +280,7 @@ export const AdminStudentForm = ({ initialCampus, onBack }) => {
   const [filiere, setFiliere] = useState('');
   const [niveau, setNiveau] = useState('');
   const [groupe, setGroupe] = useState('');
+  const [phone, setPhone] = useState('');
 
   const [photo, setPhoto] = useState(null);
   const [preview, setPreview] = useState('');
@@ -273,8 +295,8 @@ export const AdminStudentForm = ({ initialCampus, onBack }) => {
   // Mode "plusieurs étudiants" : infos communes (sexe, filière, niveau, groupe) + une ligne par étudiant
   const [mode, setMode] = useState('single');
   const rowId = useRef(0);
-  const newRow = () => ({ id: ++rowId.current, lastName: '', firstName: '', photo: null });
-  const [rows, setRows] = useState(() => [{ id: ++rowId.current, lastName: '', firstName: '', photo: null }]);
+  const newRow = () => ({ id: ++rowId.current, lastName: '', firstName: '', phone: '', photo: null });
+  const [rows, setRows] = useState(() => [{ id: ++rowId.current, lastName: '', firstName: '', phone: '', photo: null }]);
   const [bulkResult, setBulkResult] = useState(null);
   const [progress, setProgress] = useState({ done: 0, total: 0 });
   const [copiedAll, setCopiedAll] = useState(false);
@@ -318,6 +340,7 @@ export const AdminStudentForm = ({ initialCampus, onBack }) => {
     setFiliere('');
     setNiveau('');
     setGroupe('');
+    setPhone('');
     removePhoto();
     setError('');
     setResult(null);
@@ -330,7 +353,7 @@ export const AdminStudentForm = ({ initialCampus, onBack }) => {
     if (!lastName.trim() || !firstName.trim()) return setError('Le nom et le prénom sont obligatoires.');
     if (!slug(lastName) || !slug(firstName)) return setError('Le nom et le prénom doivent contenir des lettres latines.');
     if (!sexe) return setError('Choisissez le sexe (Femme ou Homme).');
-    if (!filiere.trim()) return setError('La filière est obligatoire.');
+    if (!filiere.trim()) return setError('Choisissez la filière.');
     if (!niveau) return setError('Choisissez le niveau.');
     if (!groupe.trim()) return setError('Le groupe est obligatoire.');
     if (!photo) return setError('La photo PNG est obligatoire.');
@@ -343,6 +366,7 @@ export const AdminStudentForm = ({ initialCampus, onBack }) => {
     fd.append('filiere', filiere.trim());
     fd.append('niveau', niveau);
     fd.append('groupe', groupe.trim());
+    if (phone.trim()) fd.append('phone', phone.trim());
     fd.append('photo', photo);
 
     setLoading(true);
@@ -390,6 +414,7 @@ export const AdminStudentForm = ({ initialCampus, onBack }) => {
       fd.append('filiere', filiere.trim());
       fd.append('niveau', niveau);
       fd.append('groupe', groupe.trim());
+      if (r.phone?.trim()) fd.append('phone', r.phone.trim());
       fd.append('photo', r.photo);
       try {
         const res = await api.post('/admin/students', fd, { headers: { 'Content-Type': 'multipart/form-data' } });
@@ -469,14 +494,24 @@ export const AdminStudentForm = ({ initialCampus, onBack }) => {
             </div>
 
             <Field label="Filière" required index={4} className="sm:col-span-2">
-              <input
-                type="text"
-                value={filiere}
-                onChange={(e) => setFiliere(cleanFree(e.target.value))}
-                className={inputClass}
-                placeholder="Ex. Ingénierie Informatique et Réseaux"
-                autoComplete="off"
-              />
+              <div className="relative">
+                <Layers className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                <select
+                  value={filiere}
+                  onChange={(e) => setFiliere(e.target.value)}
+                  className={`${inputClass} appearance-none pl-9 pr-10 cursor-pointer`}
+                >
+                  <option value="" disabled>
+                    Choisir la filière…
+                  </option>
+                  {FILIERES_EMSI.map((f) => (
+                    <option key={f} value={f}>
+                      {f}
+                    </option>
+                  ))}
+                </select>
+                <ChevronDown className="w-4 h-4 text-slate-500 absolute right-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+              </div>
             </Field>
 
             <Field label="Niveau" required index={5}>
@@ -544,6 +579,11 @@ export const AdminStudentForm = ({ initialCampus, onBack }) => {
             <div className="form-in" style={{ animationDelay: '0.5s' }}>
               <CopyRow icon={KeyRound} label="Mot de passe" value={result.password} mono />
             </div>
+            {result.user?.phone && (
+              <div className="form-in" style={{ animationDelay: '0.55s' }}>
+                <CopyRow icon={Phone} label="Téléphone" value={result.user.phone} mono />
+              </div>
+            )}
           </div>
 
           <p className="form-in text-xs text-slate-600" style={{ animationDelay: '0.6s' }}>
@@ -925,6 +965,20 @@ export const AdminStudentForm = ({ initialCampus, onBack }) => {
               />
             </Field>
 
+            <Field label="Téléphone" index={2} className="sm:col-span-2">
+              <div className="relative">
+                <Phone className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                <input
+                  type="tel"
+                  value={phone}
+                  onChange={(e) => setPhone(cleanPhone(e.target.value))}
+                  className={`${inputClass} pl-9`}
+                  placeholder="Ex. +212 6 12 34 56 78"
+                  autoComplete="tel"
+                />
+              </div>
+            </Field>
+
             {commonFields}
           </div>
 
@@ -972,4 +1026,4 @@ export const AdminStudentForm = ({ initialCampus, onBack }) => {
 export default AdminStudentForm;
 
 // Utilitaires partagés avec la page de modification d'un étudiant
-export { preparePng, cleanName, cleanFree, NIVEAUX, inputClass, Field, GREEN as FORM_GREEN };
+export { preparePng, cleanName, cleanFree, cleanPhone, NIVEAUX, FILIERES_EMSI, inputClass, Field, GREEN as FORM_GREEN };

@@ -131,20 +131,18 @@ export const DashboardPage = () => {
   );
 
   if (isAdmin) {
+    const resetToHome = () => {
+      setAdminList(null);
+      setAdminForm(null);
+      setProfForm(null);
+      setAdminSearch('');
+    };
     return (
       <div className="min-h-screen bg-[#eaf4ee] flex flex-col">
         <Navbar
           hideSearch={!!adminForm || !!profForm}
-          onBack={
-            adminList || adminForm || profForm
-              ? () => {
-                  setAdminList(null);
-                  setAdminForm(null);
-                  setProfForm(null);
-                  setAdminSearch('');
-                }
-              : undefined
-          }
+          onHome={resetToHome}
+          onBack={adminList || adminForm || profForm ? resetToHome : undefined}
           search={adminSearch}
           onSearch={setAdminSearch}
           searchLoading={searching}

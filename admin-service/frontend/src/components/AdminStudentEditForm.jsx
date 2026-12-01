@@ -9,7 +9,9 @@ import {
   EyeOff,
   ChevronDown,
   GraduationCap,
+  Layers,
   MapPin,
+  Phone,
   AlertCircle,
   Check,
   X,
@@ -17,7 +19,7 @@ import {
 } from 'lucide-react';
 import api, { assetUrl } from '../api/client';
 import { CAMPUSES, BACKEND_CAMPUS } from './AdminCampusPanel';
-import { preparePng, cleanName, cleanFree, NIVEAUX, inputClass, Field, FORM_GREEN as GREEN } from './AdminStudentForm';
+import { preparePng, cleanName, cleanFree, cleanPhone, NIVEAUX, FILIERES_EMSI, inputClass, Field, FORM_GREEN as GREEN } from './AdminStudentForm';
 
 const shell =
   'admin-form-in bg-white/40 backdrop-blur-xl backdrop-saturate-150 rounded-2xl border border-white/70 shadow-[0_8px_32px_rgba(21,136,90,0.18),inset_0_1px_0_rgba(255,255,255,0.8)] p-4 sm:p-6';
@@ -38,6 +40,7 @@ export const AdminStudentEditForm = ({ student, onCancel, onSaved }) => {
   const [filiere, setFiliere] = useState(student.filiere || '');
   const [niveau, setNiveau] = useState(student.niveau || '');
   const [groupe, setGroupe] = useState(student.groupe || '');
+  const [phone, setPhone] = useState(student.phone || '');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
 
@@ -55,6 +58,7 @@ export const AdminStudentEditForm = ({ student, onCancel, onSaved }) => {
   const [campusId, setCampusId] = useState(initialCampusId);
   const campus = CAMPUSES.find((c) => c.id === campusId) || null;
   const niveaux = niveau && !NIVEAUX.includes(niveau) ? [niveau, ...NIVEAUX] : NIVEAUX;
+  const filieres = filiere && !FILIERES_EMSI.includes(filiere) ? [filiere, ...FILIERES_EMSI] : FILIERES_EMSI;
   const currentPhoto = preview || (student.avatarUrl ? assetUrl(student.avatarUrl) : '');
   const initials = `${student.firstName?.[0] || ''}${student.lastName?.[0] || ''}`.toUpperCase();
 
@@ -101,6 +105,7 @@ export const AdminStudentEditForm = ({ student, onCancel, onSaved }) => {
     fd.append('niveau', niveau);
     fd.append('groupe', groupe.trim());
     fd.append('campus', BACKEND_CAMPUS[campusId] || campusId);
+    fd.append('phone', phone.trim());
     if (password.trim()) fd.append('password', password.trim());
     if (photo) fd.append('photo', photo);
 
@@ -227,8 +232,35 @@ export const AdminStudentEditForm = ({ student, onCancel, onSaved }) => {
               <input type="text" value={firstName} onChange={(e) => setFirstName(cleanName(e.target.value))} className={inputClass} autoComplete="off" />
             </Field>
 
-            <Field label="Filière" required index={2} className="sm:col-span-2">
-              <input type="text" value={filiere} onChange={(e) => setFiliere(cleanFree(e.target.value))} className={inputClass} autoComplete="off" />
+            <Field label="Téléphone" index={2} className="sm:col-span-2">
+              <div className="relative">
+                <Phone className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                <input
+                  type="tel"
+                  value={phone}
+                  onChange={(e) => setPhone(cleanPhone(e.target.value))}
+                  className={`${inputClass} pl-9`}
+                  placeholder="Ex. +212 6 12 34 56 78"
+                  autoComplete="tel"
+                />
+              </div>
+            </Field>
+
+            <Field label="Filière" required index={3} className="sm:col-span-2">
+              <div className="relative">
+                <Layers className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                <select value={filiere} onChange={(e) => setFiliere(e.target.value)} className={`${inputClass} appearance-none pl-9 pr-10 cursor-pointer`}>
+                  <option value="" disabled>
+                    Choisir la filière…
+                  </option>
+                  {filieres.map((f) => (
+                    <option key={f} value={f}>
+                      {f}
+                    </option>
+                  ))}
+                </select>
+                <ChevronDown className="w-4 h-4 text-slate-500 absolute right-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+              </div>
             </Field>
 
             <Field label="Niveau" required index={3}>

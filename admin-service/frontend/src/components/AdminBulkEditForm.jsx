@@ -4,7 +4,7 @@ import { AlertCircle, ArrowLeft, ArrowRight, Check, GraduationCap, MapPin, Minus
 import appLogo from '../assets/emsicollab-logo.png';
 import api, { assetUrl } from '../api/client';
 import { CAMPUSES, BACKEND_CAMPUS } from './AdminCampusPanel';
-import { NIVEAUX, cleanFree } from './AdminStudentForm';
+import { NIVEAUX, FILIERES_EMSI } from './AdminStudentForm';
 
 const GREEN = '#15885a';
 const EASE = [0.22, 1, 0.36, 1];
@@ -80,9 +80,9 @@ export const AdminBulkEditForm = ({ students, suggestions = [], onCancel, onSave
   const canSubmit = !loading && !nothingChosen && !nothingToDo;
 
   const filiereChips = useMemo(() => {
-    const set = new Set(suggestions.filter(Boolean));
+    const set = new Set([...FILIERES_EMSI, ...suggestions.filter(Boolean)]);
     students.forEach((s) => s.filiere && set.add(s.filiere));
-    return [...set].slice(0, 8);
+    return [...set];
   }, [suggestions, students]);
 
   const submit = async (e) => {
@@ -287,44 +287,23 @@ export const AdminBulkEditForm = ({ students, suggestions = [], onCancel, onSave
 
               {/* 2. Filière */}
               <motion.div initial={{ opacity: 0, y: 14 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.25, duration: 0.45, ease: EASE }}>
-                <StepTitle n="2" title="Filière" hint="Saisissez la nouvelle filière, ou laissez vide pour la conserver." />
+                <StepTitle n="2" title="Filière" hint="Choisissez la nouvelle filière, ou laissez « Inchangée »." />
                 <div className="relative">
                   <GraduationCap className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-[#15885a] pointer-events-none" />
-                  <input
-                    type="text"
+                  <select
                     value={filiere}
-                    onChange={(e) => setFiliere(cleanFree(e.target.value))}
-                    placeholder="Ex. Ingénierie informatique"
-                    autoComplete="off"
-                    className="w-full pl-10 pr-10 py-3 rounded-xl border border-emerald-100 bg-emerald-50/50 text-sm text-slate-800 placeholder:text-slate-400 focus:outline-none focus:bg-white focus:border-[#15885a] focus:ring-4 focus:ring-emerald-100 transition"
-                  />
-                  {filiere && (
-                    <button
-                      type="button"
-                      onClick={() => setFiliere('')}
-                      aria-label="Effacer la filière"
-                      className="absolute right-2.5 top-1/2 -translate-y-1/2 w-7 h-7 inline-flex items-center justify-center rounded-full text-slate-400 hover:text-slate-700 hover:bg-slate-100 transition"
-                    >
-                      <X className="w-4 h-4" />
-                    </button>
-                  )}
-                </div>
-                {filiereChips.length > 0 && (
-                  <div className="mt-2.5 flex flex-wrap gap-2">
+                    onChange={(e) => setFiliere(e.target.value)}
+                    aria-label="Filière"
+                    className="w-full pl-10 pr-10 py-3 rounded-xl border border-emerald-100 bg-emerald-50/50 text-sm text-slate-800 focus:outline-none focus:bg-white focus:border-[#15885a] focus:ring-4 focus:ring-emerald-100 transition cursor-pointer"
+                  >
+                    <option value="">Inchangée</option>
                     {filiereChips.map((f) => (
-                      <button
-                        key={f}
-                        type="button"
-                        onClick={() => setFiliere(f)}
-                        className={`px-3 py-1 rounded-full text-xs font-semibold border transition-colors ${
-                          filiereValue === f ? 'bg-[#15885a] text-white border-[#15885a]' : 'bg-white text-slate-600 border-slate-200 hover:border-emerald-300 hover:text-[#15885a]'
-                        }`}
-                      >
+                      <option key={f} value={f}>
                         {f}
-                      </button>
+                      </option>
                     ))}
-                  </div>
-                )}
+                  </select>
+                </div>
               </motion.div>
 
               {/* 3. Campus */}

@@ -1,6 +1,6 @@
 import React, { memo, useEffect, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
-import { Mail, Copy, Check, Hash, GraduationCap, BookOpen, Users, ChevronRight, ArrowLeft, Pencil, Trash2, Minus, X } from 'lucide-react';
+import { Mail, Phone, Copy, Check, Hash, GraduationCap, BookOpen, Users, ChevronRight, ArrowLeft, Pencil, Trash2, Minus, X } from 'lucide-react';
 import { assetUrl } from '../api/client';
 import { CAMPUSES, BACKEND_CAMPUS } from './AdminCampusPanel';
 
@@ -208,6 +208,12 @@ const StudentCard = ({ student, onEdit }) => {
           <Mail size={18} />
           <span>{student.email}</span>
         </p>
+        {student.phone && (
+          <p className="student-card__sub" style={{ marginTop: 4 }} title={student.phone}>
+            <Phone size={16} />
+            <span>{student.phone}</span>
+          </p>
+        )}
 
         <div className="student-card__chips">
           {isProf ? (

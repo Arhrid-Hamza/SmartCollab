@@ -69,6 +69,7 @@ public class AuthService {
         user.setMatiere(request.matiere());
         user.setAvatarUrl(request.avatarUrl());
         user.setBio(request.bio());
+        user.setPhone(request.phone());
 
         User savedUser = userRepository.save(user);
         String token = jwtService.generateToken(savedUser);
@@ -117,6 +118,7 @@ public class AuthService {
                 user.getAvatarUrl(),
                 user.getStudentIdentifier(),
                 user.getBio(),
+                user.getPhone(),
                 user.getCreatedAt(),
                 user.getGroupes().stream().sorted().toList()
         );

@@ -1,6 +1,6 @@
 import React, { useId, useMemo, useState } from 'react';
 import { motion } from 'motion/react';
-import { BarChart3, GraduationCap, MapPin, TrendingUp, Layers } from 'lucide-react';
+import { BarChart3, BookOpen, GraduationCap, MapPin, TrendingUp, Layers } from 'lucide-react';
 import CountUp from './CountUp';
 
 const GREEN = '#15885a';
@@ -269,12 +269,12 @@ const DonutLevels = ({ rows }) => {
   );
 };
 
-/* ---------- 3) Barres : étudiants par filière ---------- */
-const FiliereBars = ({ rows }) => {
+/* ---------- Barres génériques par catégorie (filière ou matière) ---------- */
+const CategoryBars = ({ rows, pick, fallback }) => {
   const items = useMemo(() => {
-    const map = countBy(rows, (r) => r.filiere, 'Non précisée');
+    const map = countBy(rows, pick, fallback);
     return [...map.entries()].map(([label, count]) => ({ label, count })).sort((a, b) => b.count - a.count);
-  }, [rows]);
+  }, [rows, pick, fallback]);
 
   if (!items.length) return <Empty />;
 
@@ -336,24 +336,26 @@ const FiliereBars = ({ rows }) => {
 };
 
 /* ---------- Page ---------- */
-export const StudentStats = ({ rows, campusLabel }) => (
+export const StudentStats = ({ rows, campusLabel, hideHeader = false }) => (
   <div className="space-y-6">
-    <motion.div className={`${CARD} flex items-center justify-between gap-3`} initial={{ opacity: 0, y: 16 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.4 }}>
-      <div className="flex items-center gap-3">
-        <span className="inline-flex items-center justify-center w-11 h-11 rounded-full" style={{ backgroundColor: `${GREEN}1f`, color: GREEN }}>
-          <GraduationCap className="w-6 h-6" />
-        </span>
-        <div>
-          <h2 className="text-lg font-bold text-slate-800 leading-tight">Étudiants</h2>
-          <p className="text-xs text-slate-600 inline-flex items-center gap-1">
-            <MapPin className="w-3.5 h-3.5" /> EMSI {campusLabel}
-          </p>
+    {!hideHeader && (
+      <motion.div className={`${CARD} flex items-center justify-between gap-3`} initial={{ opacity: 0, y: 16 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.4 }}>
+        <div className="flex items-center gap-3">
+          <span className="inline-flex items-center justify-center w-11 h-11 rounded-full" style={{ backgroundColor: `${GREEN}1f`, color: GREEN }}>
+            <GraduationCap className="w-6 h-6" />
+          </span>
+          <div>
+            <h2 className="text-lg font-bold text-slate-800 leading-tight">Étudiants</h2>
+            <p className="text-xs text-slate-600 inline-flex items-center gap-1">
+              <MapPin className="w-3.5 h-3.5" /> EMSI {campusLabel}
+            </p>
+          </div>
         </div>
-      </div>
-      <span className="px-4 py-1.5 rounded-full text-white font-bold" style={{ backgroundColor: GREEN }}>
-        <CountUp from={0} to={rows.length} duration={1} trigger="view" />
-      </span>
-    </motion.div>
+        <span className="px-4 py-1.5 rounded-full text-white font-bold" style={{ backgroundColor: GREEN }}>
+          <CountUp from={0} to={rows.length} duration={1} trigger="view" />
+        </span>
+      </motion.div>
+    )}
 
     <div className="grid grid-cols-1 xl:grid-cols-2 gap-6">
       <motion.div className={CARD} initial={{ opacity: 0, y: 24 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.1, duration: 0.45 }}>
@@ -373,7 +375,39 @@ export const StudentStats = ({ rows, campusLabel }) => (
       <CardTitle icon={Layers} sub="Nombre d’étudiants dans chaque filière">
         Étudiants par filière
       </CardTitle>
-      <FiliereBars rows={rows} />
+      <CategoryBars rows={rows} pick={(r) => r.filiere} fallback="Non précisée" />
     </motion.div>
   </div>
 );
+
+/* ---------- Statistiques Professeurs ---------- */
+export const ProfessorStats = ({ rows }) => {
+  const matieres = useMemo(() => {
+    const map = countBy(rows, (r) => r.matiere, 'Non précisée');
+    return [...map.entries()].map(([label, count]) => ({ label, count })).sort((a, b) => b.count - a.count);
+  }, [rows]);
+
+  return (
+    <div className="space-y-6">
+      <div className="grid grid-cols-1 xl:grid-cols-2 gap-6">
+        <motion.div className={CARD} initial={{ opacity: 0, y: 24 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.1, duration: 0.45 }}>
+          <CardTitle icon={TrendingUp} sub="Selon l'année d'ajout">
+            Évolution des professeurs par année
+          </CardTitle>
+          <YearChart rows={rows} />
+        </motion.div>
+
+        <motion.div className={CARD} initial={{ opacity: 0, y: 24 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.2, duration: 0.45 }}>
+          <CardTitle icon={BookOpen} sub="Répartition par matière enseignée">
+            Professeurs par matière
+          </CardTitle>
+          {!matieres.length ? (
+            <Empty />
+          ) : (
+            <CategoryBars rows={rows} pick={(r) => r.matiere} fallback="Non précisée" />
+          )}
+        </motion.div>
+      </div>
+    </div>
+  );
+};

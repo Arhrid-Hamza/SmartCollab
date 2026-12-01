@@ -56,6 +56,9 @@ public class User {
     @Column(name = "matiere", length = 150)
     private String matiere;
 
+    @Column(name = "phone", length = 30)
+    private String phone;
+
     // Un professeur enseigne souvent à plusieurs groupes (ex. 5DSIO G1, 5DSIO G2, 5DSIO G3) : table user_groupes
     @ElementCollection(fetch = FetchType.EAGER)
     @CollectionTable(name = "user_groupes", joinColumns = @JoinColumn(name = "user_id"))
@@ -252,6 +255,14 @@ public class User {
 
     public void setBio(String bio) {
         this.bio = bio;
+    }
+
+    public String getPhone() {
+        return phone;
+    }
+
+    public void setPhone(String phone) {
+        this.phone = phone;
     }
 
     public OffsetDateTime getCreatedAt() {
