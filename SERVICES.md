@@ -27,20 +27,87 @@
 5. Les services se parlent aussi **par la gateway** : `admin-service` → `/api/v1/internal/users/**` (auth) et `/api/v1/internal/students/**` (student), avec le JWT ADMIN de la requête. Chaque service vérifie lui-même le JWT (même `jwt.secret` / `JWT_SECRET`).
 6. Déconnexion dans un frontend → retour sur le frontend auth (`/login`).
 
-## Lancer (MySQL/XAMPP démarré)
-```
-cd gateway-service\backend && mvn spring-boot:run
-cd auth-service\backend    && mvn spring-boot:run
-cd admin-service\backend   && mvn spring-boot:run
-cd student-service\backend && mvn spring-boot:run
-cd prof-service\backend    && mvn spring-boot:run
+## Lancer tous les services (Linux / macOS, Bash)
 
-cd auth-service\frontend    && npm install && npm run dev   # :5173
-cd admin-service\frontend   && npm install && npm run dev   # :5174
-cd student-service\frontend && npm install && npm run dev   # :5175
-cd prof-service\frontend    && npm install && npm run dev   # :5176
-```
-Ouvrir **http://localhost:5173**.
+Pré-requis : Docker Compose, Java 21, Maven, Node.js + npm. Les commandes ci-dessous utilisent le MySQL Docker du projet (`localhost:3307`, utilisateur `root`, mot de passe `rootpassword`). Lance d'abord la base :
 
-## Migration des compétences existantes
-`migration/split-skills-from-auth.sql`
+```bash
+docker compose -f docker/docker-compose.yml up -d
+docker compose -f docker/docker-compose.yml ps
+```
+
+Laisse la base tourner. Ouvre **9 terminaux** depuis la racine du dépôt et lance une commande par terminal. Le préfixe `SPRING_DATASOURCE_*` relie les backends au port Docker `3307` (les valeurs par défaut des fichiers de config sont prévues pour un MySQL local/XAMPP sur `3306`).
+
+Pour démarrer les 9 services en une fois en arrière-plan, depuis la racine du dépôt :
+
+```bash
+bash scripts/dev-up.sh
+```
+
+Les logs sont dans `/tmp/smartcollab-dev/`. Pour arrêter les services (MySQL reste lancé) :
+
+```bash
+bash scripts/dev-down.sh
+```
+
+### Backends — 5 terminaux
+
+```bash
+cd gateway-service/backend && mvn spring-boot:run
+```
+
+```bash
+cd auth-service/backend && SPRING_DATASOURCE_URL='jdbc:mysql://localhost:3307/auth_db?useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=UTC&createDatabaseIfNotExist=true' SPRING_DATASOURCE_USERNAME=root SPRING_DATASOURCE_PASSWORD=rootpassword mvn spring-boot:run
+```
+
+```bash
+cd admin-service/backend && SPRING_DATASOURCE_URL='jdbc:mysql://localhost:3307/admin_db?useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=UTC&createDatabaseIfNotExist=true' SPRING_DATASOURCE_USERNAME=root SPRING_DATASOURCE_PASSWORD=rootpassword mvn spring-boot:run
+```
+
+```bash
+cd student-service/backend && SPRING_DATASOURCE_URL='jdbc:mysql://localhost:3307/student_db?useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=UTC&createDatabaseIfNotExist=true' SPRING_DATASOURCE_USERNAME=root SPRING_DATASOURCE_PASSWORD=rootpassword mvn spring-boot:run
+```
+
+```bash
+cd prof-service/backend && SPRING_DATASOURCE_URL='jdbc:mysql://localhost:3307/prof_db?useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=UTC&createDatabaseIfNotExist=true' SPRING_DATASOURCE_USERNAME=root SPRING_DATASOURCE_PASSWORD=rootpassword mvn spring-boot:run
+```
+
+### Frontends — 4 autres terminaux
+
+Les dépendances sont déjà installées ? Lance seulement `npm run dev`. Sinon, fais `npm install` une première fois dans chaque dossier, puis lance le serveur.
+
+```bash
+cd auth-service/frontend && npm install && npm run dev
+```
+
+```bash
+cd admin-service/frontend && npm install && npm run dev
+```
+
+```bash
+cd student-service/frontend && npm install && npm run dev
+```
+
+```bash
+cd prof-service/frontend && npm install && npm run dev
+```
+
+Ouvre **http://localhost:5173**. Vite expose aussi les espaces par rôle sur `5174` (admin), `5175` (étudiant) et `5176` (professeur). Garde les 9 terminaux ouverts pendant l'utilisation.
+
+Si tu utilises XAMPP/MySQL local au lieu du conteneur, démarre MySQL sur `3306` et enlève les trois variables `SPRING_DATASOURCE_*` des quatre commandes de backend avec base de données.
+
+Pour arrêter MySQL Docker :
+
+```bash
+docker compose -f docker/docker-compose.yml down
+```
+
+## Migration des données historiques
+
+La base historique `emsicollab` contient `users`, `skills` et `user_skills`. Le script [migration/migrate-legacy-emsicollab.sql](migration/migrate-legacy-emsicollab.sql) ajoute les lignes absentes dans `auth_db` et `student_db`, en associant les comptes par email et les compétences par nom. Il est réexécutable et ne supprime ni ne remplace les données actuelles. Les autres tables (`admin_audit_log`, `projects`) résident déjà dans leurs bases de service et n'ont pas de table source dans `emsicollab`.
+
+Pour le lancer depuis la racine du dépôt :
+
+```bash
+docker exec -i emsicollab-mysql mysql -uroot -prootpassword < migration/migrate-legacy-emsicollab.sql
+```
