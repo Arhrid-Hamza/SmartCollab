@@ -2,7 +2,7 @@
 set -euo pipefail
 
 STATE_DIR="${TMPDIR:-/tmp}/smartcollab-dev"
-for name in front-prof front-student front-admin front-auth gateway admin prof student auth; do
+for name in front gateway admin prof student auth; do
   pidfile="$STATE_DIR/$name.pid"
   [[ -s "$pidfile" ]] || continue
   pid="$(cat "$pidfile")"

@@ -1,31 +1,35 @@
 # EMSICollab — microservices actuels
 
 ```
- navigateur ── frontends (un par service) ──┐
-   :5173 auth   :5174 admin   :5175 student │
-                                            ▼
-                                  gateway-service :8080   (point d'entrée unique)
-                     ┌──────────────────────┼──────────────────────┐
-                     ▼                      ▼                      ▼
-              auth-service :8081    admin-service :8084    student-service :8086  prof-service :8087
-                 auth_db                admin_db               student_db            prof_db
+ navigateur ── frontend/ (un seul, React, :5173)
+                    │
+                    ▼
+          gateway-service :8080   (point d'entrée unique)
+   ┌────────────┬────────┴────────┬──────────────┐
+   ▼            ▼                 ▼              ▼
+auth-service  admin-service  student-service  prof-service
+   :8081         :8084           :8086          :8087
+  auth_db       admin_db       student_db      prof_db
 ```
 
-| Service | Port | Base MySQL | Frontend (dans le dossier du service, à côté de `backend/`) | Rôle |
-| :-- | :-- | :-- | :-- | :-- |
-| `gateway-service` | 8080 | — | — | Route `/api/v1/auth, users` → auth ; `/api/v1/admin, /uploads` → admin ; `/api/v1/skills, students` → student ; `/api/v1/projects` → prof. CORS centralisé. |
-| `auth-service` | 8081 | `auth_db` (users, user_groupes) | `auth-service/frontend` (5173) : page de login | login / register, JWT (avec le **rôle**), `/users/me`, API interne `/api/v1/internal/users/**` |
-| `admin-service` | 8084 | `admin_db` (admin_audit_log) | `admin-service/frontend` (5174) : espace administrateur | créer / modifier / supprimer étudiants et professeurs, photos, `.env`, liste des comptes. Rôle ADMIN. |
-| `student-service` | 8086 | `student_db` (skills, user_skills) | `student-service/frontend` (5175) : espace étudiant | catalogue de compétences + compétences des étudiants |
-| `prof-service` | 8087 | `prof_db` (projects) | `prof-service/frontend` (5176) : espace professeur | le professeur crée / modifie / publie / archive / supprime ses projets (status DRAFT, PUBLISHED, ASSIGNED, COMPLETED, ARCHIVED ; équipe min/max ; année ; deadline) |
+Les services ne contiennent que leur **backend** (`<service>/backend`). Le frontend est unique, dans `frontend/`.
+
+| Module | Port | Base MySQL | Rôle |
+| :-- | :-- | :-- | :-- |
+| `frontend` | 5173 | — | Application React unique : page de login, puis espace **admin**, **professeur** ou **étudiant** selon le rôle. Ne parle qu'à la gateway. |
+| `gateway-service` | 8080 | — | Route `/api/v1/auth, users` → auth ; `/api/v1/admin, /uploads` → admin ; `/api/v1/skills, students` → student ; `/api/v1/projects` → prof. CORS centralisé. |
+| `auth-service` | 8081 | `auth_db` (users, user_groupes) | login / register, JWT (avec le **rôle**), `/users/me`, API interne `/api/v1/internal/users/**` |
+| `admin-service` | 8084 | `admin_db` (admin_audit_log) | créer / modifier / supprimer étudiants et professeurs, photos, `.env`, liste des comptes. Rôle ADMIN. |
+| `student-service` | 8086 | `student_db` (skills, user_skills) | catalogue de compétences + compétences des étudiants |
+| `prof-service` | 8087 | `prof_db` (projects) | le professeur crée / modifie / publie / archive / supprime ses projets (status DRAFT, PUBLISHED, ASSIGNED, COMPLETED, ARCHIVED ; équipe min/max ; année ; deadline) |
 
 ## Flux
-1. `localhost:5173` (frontend auth) → `POST /auth/login` via la gateway → `token` + `user.role`.
-2. Si `ADMIN` : appel de `/admin/session` (service admin joignable ?). Puis redirection vers le frontend du rôle avec le JWT dans l'URL : `ADMIN → :5174`, `STUDENT → :5175`, `PROFESSOR → :5176` (`http://…/#token=…`, rangé dans le localStorage de ce frontend puis effacé de l'URL).
-3. Chaque frontend appelle uniquement la gateway (`VITE_API_URL=http://localhost:8080/api/v1`).
+1. `localhost:5173` (frontend) → `POST /auth/login` via la gateway → `token` + `user.role`. Le JWT est gardé dans le `localStorage` du frontend (une seule session).
+2. Si `ADMIN` : appel de `/admin/session` (service admin joignable ?). Ensuite le frontend affiche l'espace du rôle : `ADMIN` → admin, `PROFESSOR` → professeur, `STUDENT` → étudiant.
+3. Le frontend appelle uniquement la gateway (`VITE_API_URL=http://localhost:8080/api/v1`, voir `frontend/.env.example`).
 4. Quand un professeur est supprimé, admin-service demande à prof-service d'effacer ses projets (comme pour les compétences d'un étudiant).
-5. Les services se parlent aussi **par la gateway** : `admin-service` → `/api/v1/internal/users/**` (auth) et `/api/v1/internal/students/**` (student), avec le JWT ADMIN de la requête. Chaque service vérifie lui-même le JWT (même `jwt.secret` / `JWT_SECRET`).
-6. Déconnexion dans un frontend → retour sur le frontend auth (`/login`).
+5. Les services se parlent aussi **par la gateway** : `admin-service` → `/api/v1/internal/users/**` (auth), `/api/v1/internal/students/**` (student) et `/api/v1/internal/professors/**` (prof), avec le JWT ADMIN de la requête. Chaque service vérifie lui-même le JWT (même `jwt.secret` / `JWT_SECRET`).
+6. Déconnexion → retour sur `/login`.
 
 ## Lancer tous les services (Linux / macOS, Bash)
 
@@ -36,9 +40,9 @@ docker compose -f docker/docker-compose.yml up -d
 docker compose -f docker/docker-compose.yml ps
 ```
 
-Laisse la base tourner. Ouvre **9 terminaux** depuis la racine du dépôt et lance une commande par terminal. Le préfixe `SPRING_DATASOURCE_*` relie les backends au port Docker `3307` (les valeurs par défaut des fichiers de config sont prévues pour un MySQL local/XAMPP sur `3306`).
+Laisse la base tourner. Ouvre **6 terminaux** depuis la racine du dépôt et lance une commande par terminal. Le préfixe `SPRING_DATASOURCE_*` relie les backends au port Docker `3307` (les valeurs par défaut des fichiers de config sont prévues pour un MySQL local/XAMPP sur `3306`).
 
-Pour démarrer les 9 services en une fois en arrière-plan, depuis la racine du dépôt :
+Pour démarrer les 6 processus (5 backends + frontend) en une fois en arrière-plan, depuis la racine du dépôt :
 
 ```bash
 bash scripts/dev-up.sh
@@ -72,27 +76,15 @@ cd student-service/backend && SPRING_DATASOURCE_URL='jdbc:mysql://localhost:3307
 cd prof-service/backend && SPRING_DATASOURCE_URL='jdbc:mysql://localhost:3307/prof_db?useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=UTC&createDatabaseIfNotExist=true' SPRING_DATASOURCE_USERNAME=root SPRING_DATASOURCE_PASSWORD=rootpassword mvn spring-boot:run
 ```
 
-### Frontends — 4 autres terminaux
+### Frontend — 1 terminal
 
-Les dépendances sont déjà installées ? Lance seulement `npm run dev`. Sinon, fais `npm install` une première fois dans chaque dossier, puis lance le serveur.
-
-```bash
-cd auth-service/frontend && npm install && npm run dev
-```
+Première fois : `npm install`, ensuite seulement `npm run dev`.
 
 ```bash
-cd admin-service/frontend && npm install && npm run dev
+cd frontend && npm install && npm run dev
 ```
 
-```bash
-cd student-service/frontend && npm install && npm run dev
-```
-
-```bash
-cd prof-service/frontend && npm install && npm run dev
-```
-
-Ouvre **http://localhost:5173**. Vite expose aussi les espaces par rôle sur `5174` (admin), `5175` (étudiant) et `5176` (professeur). Garde les 9 terminaux ouverts pendant l'utilisation.
+Ouvre **http://localhost:5173**. Garde les 6 terminaux ouverts pendant l'utilisation.
 
 Si tu utilises XAMPP/MySQL local au lieu du conteneur, démarre MySQL sur `3306` et enlève les trois variables `SPRING_DATASOURCE_*` des quatre commandes de backend avec base de données.
 
