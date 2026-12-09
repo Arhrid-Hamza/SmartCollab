@@ -40,11 +40,7 @@ start_service admin admin-service/backend \
       SPRING_DATASOURCE_USERNAME=root SPRING_DATASOURCE_PASSWORD=rootpassword mvn spring-boot:run
 start_service gateway gateway-service/backend mvn spring-boot:run
 
-start_service front-auth auth-service/frontend npm run dev
-start_service front-admin admin-service/frontend npm run dev
-start_service front-student student-service/frontend npm run dev
-start_service front-prof prof-service/frontend npm run dev
+start_service front frontend npm run dev
 
-printf '\nLogin: http://localhost:5173\n'
-printf 'Admin: http://localhost:5174 | Student: http://localhost:5175 | Professor: http://localhost:5176\n'
+printf '\nApplication: http://localhost:5173  (login, puis espace selon le rôle : admin / professeur / étudiant)\n'
 printf 'Logs and PID files: %s\n' "$STATE_DIR"
