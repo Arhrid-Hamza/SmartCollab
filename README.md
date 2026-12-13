@@ -251,6 +251,11 @@ erDiagram
    - `minimum_level` (INT, 1 à 5) : Niveau minimum exigé au sein de l'équipe.
    - `weight` (NUMERIC 3,2) : Coefficient de pondération dans le calcul du score (ex: 1.0 = critique, 0.5 = secondaire).
    - `is_mandatory` (BOOLEAN) : Si `true`, l'absence de ce niveau dans l'équipe déclenche un veto bloquant.
+3. **`project_applications`** (dans le service professeur actuel) :
+   - `id`, `project_id`, `applicant_id` : Identifiants de la candidature, du sujet et du responsable étudiant.
+   - `member_ids` : Liste des membres de l'équipe sélectionnée, persistée au dépôt de la candidature.
+   - `status` : `PENDING`, `APPROVED` ou `REJECTED`; `decision_note` contient le retour communiqué à l'étudiant.
+   - `submitted_at`, `updated_at` : Dates de dépôt et de décision.
 
 #### C. Base `team_matching_db` (Port: 5434)
 1. **`teams`** :
@@ -692,8 +697,8 @@ Toutes les requêtes passent par l'API Gateway sur le port **`8080`**.
 | :--- | :--- | :--- | :--- | :--- |
 | `POST` | `/api/v1/auth/login` | Public | Connexion et obtention du JWT | Req: `{ email, password }`<br>Res: `{ token, user: { id, email, role, ... } }` |
 | `GET` | `/api/v1/users/me` | Authentifié | Profil de l'utilisateur connecté | En-tête : `Authorization: Bearer <token>` |
-| `GET` | `/api/v1/users/{id}` | Authentifié | Profil détaillé d'un utilisateur | Res: `UserDto` (avec `skills[]`) |
-| `GET` | `/api/v1/users/students` | Authentifié | Liste de tous les étudiants | Res: `List<UserDto>` |
+| `GET` | `/api/v1/users/{id}` | `PROFESSOR`, `ADMIN` ou propriétaire | Profil détaillé d'un utilisateur | Res: `UserDto` |
+| `GET` | `/api/v1/users/students` | Authentifié | Liste minimale des étudiants pour composer une équipe | Res: `{ id, firstName, lastName, studentIdentifier }[]` |
 | `GET` | `/api/v1/skills` | Public / Auth | Catalogue global des compétences | Res: `List<SkillDto>` |
 | `POST` | `/api/v1/skills` | `ADMIN` | Ajout d'une nouvelle compétence | Req: `{ name, category, description }` |
 
@@ -701,10 +706,18 @@ Toutes les requêtes passent par l'API Gateway sur le port **`8080`**.
 
 | Méthode | Endpoint Gateway | Rôle Minimum | Description | Corps de Requête / Réponse Clé |
 | :--- | :--- | :--- | :--- | :--- |
-| `GET` | `/api/v1/projects` | Authentifié | Liste de tous les projets publiés | Res: `List<ProjectDto>` |
-| `GET` | `/api/v1/projects/{id}` | Authentifié | Détails d'un projet et ses exigences | Res: `ProjectDto` (avec `requirements[]`) |
-| `GET` | `/api/v1/projects/professor/{profId}` | `PROFESSOR`, `ADMIN` | Projets créés par un professeur | Res: `List<ProjectDto>` |
-| `POST` | `/api/v1/projects` | `PROFESSOR`, `ADMIN` | Création d'un nouveau projet | Req: `ProjectDto` (titre, desc, quotas, requirements[]) |
+| `GET` | `/api/v1/projects/mine` | `PROFESSOR` | Projets du professeur connecté | Res: `List<ProjectDto>` (avec `requirements[]`) |
+| `GET` | `/api/v1/projects/published` | Authentifié | Catalogue des sujets publiés | Res: `List<ProjectDto>` (avec `requirements[]`) |
+| `POST` | `/api/v1/projects` | `PROFESSOR` | Création d'un projet ou sujet PFE | Req: titre, description, quota, année, échéance, `requirements[]` |
+| `PUT` | `/api/v1/projects/{id}` | `PROFESSOR` propriétaire | Modification du projet et de ses exigences | Même corps que `POST` |
+| `PATCH` | `/api/v1/projects/{id}/status` | `PROFESSOR` propriétaire | Publication, attribution, archivage ou mise à jour du statut | Req: `{ status }` |
+| `DELETE` | `/api/v1/projects/{id}` | `PROFESSOR` propriétaire | Suppression du projet | `204 No Content` |
+| `POST` | `/api/v1/projects/{id}/applications` | `STUDENT` | Dépôt individuel ou d'équipe; vérifie les membres et les tailles requises | Req: `{ teamName, memberIds[] }` |
+| `GET` | `/api/v1/projects/applications/mine` | `STUDENT` | Suivi des candidatures et décisions | Res: `List<ApplicationDto>` |
+| `GET` | `/api/v1/projects/{id}/applications` | `PROFESSOR` propriétaire | Candidatures du sujet | Res: `List<ApplicationDto>` |
+| `PATCH` | `/api/v1/projects/applications/{id}/decision` | `PROFESSOR` propriétaire | Approbation ou refus avec motif; l'approbation attribue le sujet | Req: `{ status: APPROVED\|REJECTED, note }` |
+
+Le tableau de bord calcule le score pondéré à partir des compétences déclarées. Le niveau d'équipe est le meilleur niveau de chaque membre pour une compétence. Si une exigence obligatoire manque, la candidature est marquée `BLOCKED_MANDATORY_MISSING` dans le tableau et ne peut pas être approuvée. Les exports offrent CSV et impression du récapitulatif (enregistrement PDF via la boîte de dialogue d'impression).
 
 ### 3. Service d'Équipes & Matching (`team-matching-service`)
 

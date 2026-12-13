@@ -8,6 +8,8 @@ import org.hibernate.type.SqlTypes;
 import java.time.LocalDateTime;
 import java.time.OffsetDateTime;
 import java.util.UUID;
+import java.util.ArrayList;
+import java.util.List;
 
 /** Table projects de prof_db. professor_id = id du compte dans auth_db (clé logique, pas de FK entre bases). */
 @Entity
@@ -26,6 +28,13 @@ public class Project {
 
     @Column(columnDefinition = "TEXT")
     private String description;
+
+    @Column(name = "description_pdf_name", length = 255)
+    private String descriptionPdfName;
+
+    @Lob
+    @Column(name = "description_pdf", columnDefinition = "LONGBLOB")
+    private byte[] descriptionPdf;
 
     @JdbcTypeCode(SqlTypes.VARCHAR)
     @Column(name = "professor_id", nullable = false, length = 36)
@@ -46,6 +55,12 @@ public class Project {
 
     @Column(name = "submission_deadline")
     private LocalDateTime submissionDeadline;
+
+    @OneToMany(mappedBy = "project", cascade = CascadeType.ALL, orphanRemoval = true)
+    private List<ProjectRequirement> requirements = new ArrayList<>();
+
+    @OneToMany(mappedBy = "project", cascade = CascadeType.ALL, orphanRemoval = true)
+    private List<ProjectApplication> applications = new ArrayList<>();
 
     @Column(name = "created_at", nullable = false, updatable = false)
     private OffsetDateTime createdAt;
@@ -69,6 +84,10 @@ public class Project {
     public void setTitle(String title) { this.title = title; }
     public String getDescription() { return description; }
     public void setDescription(String description) { this.description = description; }
+    public String getDescriptionPdfName() { return descriptionPdfName; }
+    public void setDescriptionPdfName(String name) { descriptionPdfName = name; }
+    public byte[] getDescriptionPdf() { return descriptionPdf; }
+    public void setDescriptionPdf(byte[] content) { descriptionPdf = content; }
     public UUID getProfessorId() { return professorId; }
     public void setProfessorId(UUID professorId) { this.professorId = professorId; }
     public ProjectStatus getStatus() { return status; }
@@ -81,6 +100,11 @@ public class Project {
     public void setAcademicYear(String academicYear) { this.academicYear = academicYear; }
     public LocalDateTime getSubmissionDeadline() { return submissionDeadline; }
     public void setSubmissionDeadline(LocalDateTime submissionDeadline) { this.submissionDeadline = submissionDeadline; }
+    public List<ProjectRequirement> getRequirements() { return requirements; }
+    public void replaceRequirements(List<ProjectRequirement> next) {
+        requirements.clear();
+        if (next != null) next.forEach(requirement -> { requirement.setProject(this); requirements.add(requirement); });
+    }
     public OffsetDateTime getCreatedAt() { return createdAt; }
     public OffsetDateTime getUpdatedAt() { return updatedAt; }
 }

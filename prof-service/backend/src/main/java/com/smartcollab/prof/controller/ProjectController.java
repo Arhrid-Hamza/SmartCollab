@@ -3,13 +3,23 @@ package com.smartcollab.prof.controller;
 import com.smartcollab.prof.dto.ProjectDto;
 import com.smartcollab.prof.dto.ProjectRequest;
 import com.smartcollab.prof.dto.StatusRequest;
+import com.smartcollab.prof.dto.ApplicationRequest;
+import com.smartcollab.prof.dto.ApplicationDecisionRequest;
+import com.smartcollab.prof.dto.ApplicationDto;
+import com.smartcollab.prof.service.ApplicationService;
 import com.smartcollab.prof.security.AuthenticatedUser;
 import com.smartcollab.prof.service.ProjectService;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.security.core.Authentication;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.*;
+import org.springframework.web.multipart.MultipartFile;
+import org.springframework.http.MediaType;
+import org.springframework.core.io.ByteArrayResource;
+import org.springframework.http.ContentDisposition;
+import org.springframework.http.HttpHeaders;
 
 import java.util.List;
 import java.util.UUID;
@@ -20,15 +30,18 @@ import java.util.UUID;
 public class ProjectController {
 
     private final ProjectService service;
+    private final ApplicationService applications;
 
-    public ProjectController(ProjectService service) {
+    public ProjectController(ProjectService service, ApplicationService applications) {
         this.service = service;
+        this.applications = applications;
     }
 
-    @PostMapping
+    @PostMapping(consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
     @PreAuthorize("hasRole('PROFESSOR')")
-    public ResponseEntity<ProjectDto> create(@AuthenticationPrincipal AuthenticatedUser me, @RequestBody ProjectRequest request) {
-        return ResponseEntity.status(HttpStatus.CREATED).body(service.create(me.userId(), request));
+    public ResponseEntity<ProjectDto> create(@AuthenticationPrincipal AuthenticatedUser me,
+            @RequestPart("project") ProjectRequest request, @RequestPart(value = "pdf", required = false) MultipartFile pdf) {
+        return ResponseEntity.status(HttpStatus.CREATED).body(service.create(me.userId(), request, pdf));
     }
 
     @GetMapping("/mine")
@@ -43,10 +56,23 @@ public class ProjectController {
         return service.published();
     }
 
-    @PutMapping("/{id}")
+    @PutMapping(value = "/{id}", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
     @PreAuthorize("hasRole('PROFESSOR')")
-    public ProjectDto update(@AuthenticationPrincipal AuthenticatedUser me, @PathVariable UUID id, @RequestBody ProjectRequest request) {
-        return service.update(me.userId(), id, request);
+    public ProjectDto update(@AuthenticationPrincipal AuthenticatedUser me, @PathVariable UUID id,
+            @RequestPart("project") ProjectRequest request, @RequestPart(value = "pdf", required = false) MultipartFile pdf) {
+        return service.update(me.userId(), id, request, pdf);
+    }
+
+    @GetMapping("/{id}/pdf")
+    @PreAuthorize("hasAnyRole('STUDENT', 'PROFESSOR')")
+    public ResponseEntity<ByteArrayResource> descriptionPdf(@AuthenticationPrincipal AuthenticatedUser me,
+            Authentication authentication, @PathVariable UUID id) {
+        var project = service.descriptionPdf(me.userId(), authentication.getAuthorities().stream()
+                .anyMatch(a -> a.getAuthority().equals("ROLE_PROFESSOR")), id);
+        if (project.getDescriptionPdf() == null) return ResponseEntity.notFound().build();
+        return ResponseEntity.ok().contentType(MediaType.APPLICATION_PDF)
+                .header(HttpHeaders.CONTENT_DISPOSITION, ContentDisposition.inline().filename(project.getDescriptionPdfName()).build().toString())
+                .body(new ByteArrayResource(project.getDescriptionPdf()));
     }
 
     @PatchMapping("/{id}/status")
@@ -60,5 +86,30 @@ public class ProjectController {
     public ResponseEntity<Void> delete(@AuthenticationPrincipal AuthenticatedUser me, @PathVariable UUID id) {
         service.delete(me.userId(), id);
         return ResponseEntity.noContent().build();
+    }
+
+    @GetMapping("/applications/mine")
+    @PreAuthorize("hasRole('STUDENT')")
+    public List<ApplicationDto> myApplications(@AuthenticationPrincipal AuthenticatedUser me) {
+        return applications.mine(me.userId());
+    }
+
+    @PostMapping("/{projectId}/applications")
+    @PreAuthorize("hasRole('STUDENT')")
+    public ResponseEntity<ApplicationDto> apply(@AuthenticationPrincipal AuthenticatedUser me, Authentication authentication,
+                                                @PathVariable UUID projectId, @RequestBody(required = false) ApplicationRequest request) {
+        return ResponseEntity.status(HttpStatus.CREATED).body(applications.apply(me, projectId, request, (String) authentication.getCredentials()));
+    }
+
+    @GetMapping("/{projectId}/applications")
+    @PreAuthorize("hasRole('PROFESSOR')")
+    public List<ApplicationDto> projectApplications(@AuthenticationPrincipal AuthenticatedUser me, @PathVariable UUID projectId) {
+        return applications.forProject(me.userId(), projectId);
+    }
+
+    @PatchMapping("/applications/{applicationId}/decision")
+    @PreAuthorize("hasRole('PROFESSOR')")
+    public ApplicationDto decide(@AuthenticationPrincipal AuthenticatedUser me, @PathVariable UUID applicationId, @RequestBody ApplicationDecisionRequest request) {
+        return applications.decide(me.userId(), applicationId, request);
     }
 }

@@ -1,5 +1,5 @@
-import React, { useEffect, useState } from 'react';
-import { FolderKanban, Plus, Pencil, Trash2, X } from 'lucide-react';
+import React, { useEffect, useMemo, useState } from 'react';
+import { FolderKanban, Plus, Pencil, Trash2, X, ShieldAlert, Code2, Search, ListFilter, RotateCcw, UploadCloud } from 'lucide-react';
 import api from '../api/client';
 
 const STATUSES = ['DRAFT', 'PUBLISHED', 'ASSIGNED', 'COMPLETED', 'ARCHIVED'];
@@ -17,21 +17,34 @@ const currentYear = () => {
   return `${y}-${y + 1}`;
 };
 const EMPTY = { title: '', description: '', status: 'DRAFT', minTeamSize: 1, maxTeamSize: 3, academicYear: currentYear(), submissionDeadline: '' };
+const EMPTY_REQUIREMENT = { skillId: '', minimumLevel: 3, weight: '1.00', mandatory: false };
 
 const errorText = (err) => err.response?.data?.message || 'Le service professeur est injoignable.';
 
 // Projets du professeur connecté (prof-service, base prof_db, via la gateway)
-export const ProjectsPanel = () => {
+export const ProjectsPanel = ({ onProjectsChange, compact = false }) => {
   const [projects, setProjects] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [form, setForm] = useState(null); // null = fermé ; { id?, ...champs }
   const [saving, setSaving] = useState(false);
+  const [descriptionPdf, setDescriptionPdf] = useState(null);
+  const [skills, setSkills] = useState([]);
+  const [search, setSearch] = useState('');
+  const [statusFilter, setStatusFilter] = useState('ALL');
+  const [categoryFilter, setCategoryFilter] = useState('ALL');
+
+  useEffect(() => {
+    api.get('/skills').then((res) => setSkills(res.data)).catch(() => setError('Le catalogue des compétences est indisponible.'));
+  }, []);
 
   const load = () =>
     api
       .get('/projects/mine')
-      .then((res) => setProjects(res.data))
+      .then((res) => {
+        setProjects(res.data);
+        onProjectsChange?.(res.data);
+      })
       .catch((err) => setError(errorText(err)))
       .finally(() => setLoading(false));
 
@@ -41,10 +54,12 @@ export const ProjectsPanel = () => {
 
   const openNew = () => {
     setError('');
-    setForm({ ...EMPTY });
+    setDescriptionPdf(null);
+    setForm({ ...EMPTY, requirements: [{ ...EMPTY_REQUIREMENT }] });
   };
   const openEdit = (p) => {
     setError('');
+    setDescriptionPdf(null);
     setForm({
       id: p.id,
       title: p.title,
@@ -53,7 +68,9 @@ export const ProjectsPanel = () => {
       minTeamSize: p.minTeamSize,
       maxTeamSize: p.maxTeamSize,
       academicYear: p.academicYear || '',
+      descriptionPdfName: p.descriptionPdfName || '',
       submissionDeadline: p.submissionDeadline ? p.submissionDeadline.slice(0, 16) : '',
+      requirements: (p.requirements || []).map((requirement) => ({ ...requirement, skillId: requirement.skillId || '', weight: String(requirement.weight), mandatory: requirement.mandatory ?? false })),
     });
   };
   const set = (key) => (e) => setForm((f) => ({ ...f, [key]: e.target.value }));
@@ -62,6 +79,17 @@ export const ProjectsPanel = () => {
     e.preventDefault();
     setSaving(true);
     setError('');
+    const requirements = (form.requirements || []).filter((requirement) => requirement.skillId).map((requirement) => ({
+      skillId: requirement.skillId,
+      minimumLevel: Number(requirement.minimumLevel),
+      weight: Number(requirement.weight),
+      mandatory: Boolean(requirement.mandatory),
+    }));
+    if (!requirements.length) {
+      setError('Ajoutez au moins une compétence requise au projet.');
+      setSaving(false);
+      return;
+    }
     const body = {
       title: form.title,
       description: form.description,
@@ -70,10 +98,15 @@ export const ProjectsPanel = () => {
       maxTeamSize: Number(form.maxTeamSize),
       academicYear: form.academicYear,
       submissionDeadline: form.submissionDeadline || null,
+      requirements,
     };
     try {
-      if (form.id) await api.put(`/projects/${form.id}`, body);
-      else await api.post('/projects', body);
+      const payload = new FormData();
+      payload.append('project', new Blob([JSON.stringify(body)], { type: 'application/json' }));
+      if (descriptionPdf) payload.append('pdf', descriptionPdf);
+      const uploadConfig = { headers: { 'Content-Type': 'multipart/form-data' } };
+      if (form.id) await api.put(`/projects/${form.id}`, payload, uploadConfig);
+      else await api.post('/projects', payload, uploadConfig);
       setForm(null);
       await load();
     } catch (err) {
@@ -105,9 +138,17 @@ export const ProjectsPanel = () => {
   };
 
   const inputCls = 'w-full rounded-lg border border-slate-300 px-3 py-2 text-sm outline-none focus:border-emerald-500 focus:ring-2 focus:ring-emerald-100';
+  const categories = [...new Set(skills.map((skill) => skill.category).filter(Boolean))];
+  const filteredProjects = useMemo(() => projects.filter((project) => {
+    const term = search.trim().toLowerCase();
+    const matchesSearch = !term || [project.title, project.description, project.academicYear].some((value) => value?.toLowerCase().includes(term));
+    const matchesStatus = statusFilter === 'ALL' || project.status === statusFilter;
+    const matchesCategory = categoryFilter === 'ALL' || project.requirements?.some((requirement) => skills.find((skill) => skill.id === requirement.skillId)?.category === categoryFilter);
+    return matchesSearch && matchesStatus && matchesCategory;
+  }), [projects, search, statusFilter, categoryFilter, skills]);
 
   return (
-    <div className="bg-white rounded-2xl border border-slate-200/80 p-6 shadow-sm space-y-4 md:col-span-2">
+    <div className={`bg-white rounded-2xl border border-slate-200/80 p-6 shadow-sm space-y-4 ${compact ? '' : 'md:col-span-2'}`}>
       <div className="flex items-center justify-between">
         <h3 className="text-base font-bold text-slate-900 flex items-center gap-2">
           <FolderKanban className="w-5 h-5 text-emerald-600" />
@@ -140,10 +181,39 @@ export const ProjectsPanel = () => {
             Titre
             <input className={inputCls} value={form.title} onChange={set('title')} maxLength={200} required />
           </label>
+
+          <div className="space-y-2 rounded-xl border border-emerald-100 bg-emerald-50/50 p-4">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div><span className="flex items-center gap-2 text-sm font-semibold text-slate-800"><Code2 className="h-4 w-4 text-emerald-700" />Compétences requises</span><span className="mt-1 block text-xs text-slate-500">Le poids contribue au score de matching ; les critères obligatoires déclenchent un veto.</span></div>
+              <button type="button" onClick={() => setForm((f) => ({ ...f, requirements: [...f.requirements, { ...EMPTY_REQUIREMENT }] }))} className="inline-flex items-center gap-1 rounded-full border border-emerald-200 bg-white px-3 py-1.5 text-xs font-semibold text-emerald-800 hover:bg-emerald-100"><Plus className="h-3.5 w-3.5" /> Ajouter</button>
+            </div>
+            <div className="space-y-2">
+              {(form.requirements || []).map((requirement, index) => (
+                <div key={`${index}-${requirement.skillId}`} className="grid grid-cols-1 gap-2 rounded-lg border border-slate-200 bg-white p-3 sm:grid-cols-[minmax(0,1.6fr)_0.7fr_0.7fr_auto_auto] sm:items-end">
+                  <label className="block text-[11px] font-medium text-slate-500">Compétence
+                    <select className={inputCls} value={requirement.skillId} onChange={(e) => setForm((f) => ({ ...f, requirements: f.requirements.map((item, i) => i === index ? { ...item, skillId: e.target.value } : item) }))} required>
+                      <option value="">Choisir…</option>{skills.map((skill) => <option key={skill.id} value={skill.id} disabled={form.requirements.some((item, i) => i !== index && item.skillId === skill.id)}>{skill.name}</option>)}
+                    </select>
+                  </label>
+                  <label className="block text-[11px] font-medium text-slate-500">Niveau min.
+                    <select className={inputCls} value={requirement.minimumLevel} onChange={(e) => setForm((f) => ({ ...f, requirements: f.requirements.map((item, i) => i === index ? { ...item, minimumLevel: e.target.value } : item) }))}>{[1,2,3,4,5].map((level) => <option key={level} value={level}>{level} / 5</option>)}</select>
+                  </label>
+                  <label className="block text-[11px] font-medium text-slate-500">Poids
+                    <input className={inputCls} type="number" min="0.1" max="1" step="0.1" value={requirement.weight} onChange={(e) => setForm((f) => ({ ...f, requirements: f.requirements.map((item, i) => i === index ? { ...item, weight: e.target.value } : item) }))} required />
+                  </label>
+                  <label className="flex h-10 items-center gap-2 rounded-lg px-2 text-xs font-medium text-slate-600"><input type="checkbox" checked={requirement.mandatory} onChange={(e) => setForm((f) => ({ ...f, requirements: f.requirements.map((item, i) => i === index ? { ...item, mandatory: e.target.checked } : item) }))} /> <ShieldAlert className="h-4 w-4 text-amber-600" /> Veto</label>
+                  <button type="button" disabled={form.requirements.length === 1} onClick={() => setForm((f) => ({ ...f, requirements: f.requirements.filter((_, i) => i !== index) }))} className="grid h-10 w-10 place-items-center rounded-lg text-slate-400 hover:bg-red-50 hover:text-red-600 disabled:opacity-30" aria-label="Supprimer cette compétence"><Trash2 className="h-4 w-4" /></button>
+                </div>
+              ))}
+            </div>
+          </div>
           <label className="block text-xs font-medium text-slate-600">
-            Description
-            <textarea className={inputCls} rows={4} value={form.description} onChange={set('description')} />
+            Description, contexte et livrables attendus
+            <textarea className={inputCls} rows={4} value={form.description} onChange={set('description')} maxLength={10000} placeholder="Présentez le contexte, les objectifs, les livrables et les compétences utiles au projet…" />
           </label>
+
+          <label className="flex cursor-pointer items-center gap-3 rounded-lg border border-dashed border-emerald-300 bg-emerald-50/50 p-3 text-xs font-medium text-slate-700"><UploadCloud className="h-4 w-4 text-emerald-700" /><span className="min-w-0 flex-1">{descriptionPdf ? descriptionPdf.name : 'Joindre la description détaillée du projet (PDF, 20 Mo max.)'}</span><input className="sr-only" type="file" accept="application/pdf,.pdf" onChange={(e) => setDescriptionPdf(e.target.files?.[0] || null)} /></label>
+          {form.id && form.descriptionPdfName && <p className="text-xs text-slate-500">PDF actuel : {form.descriptionPdfName}. Sélectionnez un nouveau PDF pour le remplacer.</p>}
 
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
             <label className="block text-xs font-medium text-slate-600">
@@ -189,8 +259,16 @@ export const ProjectsPanel = () => {
       ) : projects.length === 0 ? (
         <p className="text-sm text-slate-500">Aucun projet pour l'instant. Cliquez sur « Nouveau projet » pour en proposer un.</p>
       ) : (
-        <ul className="space-y-3">
-          {projects.map((p) => (
+        <div className="space-y-3">
+          <div className="grid gap-2 rounded-xl border border-slate-200 bg-slate-50 p-3 sm:grid-cols-[minmax(180px,1fr)_180px_180px_auto]">
+            <label className="relative"><Search className="absolute left-3 top-2.5 h-4 w-4 text-slate-400" /><input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Chercher un projet…" className="w-full rounded-lg border border-slate-200 bg-white py-2 pl-9 pr-3 text-sm outline-none focus:border-emerald-500" /></label>
+            <select value={statusFilter} onChange={(e) => setStatusFilter(e.target.value)} aria-label="Filtrer par statut" className="rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm text-slate-700"><option value="ALL">Tous les statuts</option>{STATUSES.map((status) => <option key={status} value={status}>{STATUS_LABEL[status]}</option>)}</select>
+            <select value={categoryFilter} onChange={(e) => setCategoryFilter(e.target.value)} aria-label="Filtrer par compétence" className="rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm text-slate-700"><option value="ALL">Toutes les compétences</option>{categories.map((category) => <option key={category} value={category}>{category.replace('_', ' / ')}</option>)}</select>
+            <button type="button" onClick={() => { setSearch(''); setStatusFilter('ALL'); setCategoryFilter('ALL'); }} className="inline-flex items-center justify-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-600 hover:bg-slate-100" title="Réinitialiser les filtres"><RotateCcw className="h-3.5 w-3.5" /><span className="sm:hidden">Réinitialiser</span></button>
+          </div>
+          <p className="flex items-center gap-1.5 px-1 text-xs text-slate-500"><ListFilter className="h-3.5 w-3.5" /> {filteredProjects.length} résultat{filteredProjects.length === 1 ? '' : 's'} sur {projects.length}</p>
+          {filteredProjects.length ? <ul className="space-y-3">
+          {filteredProjects.map((p) => (
             <li key={p.id} className="p-4 rounded-xl bg-slate-50 border border-slate-200 space-y-2">
               <div className="flex flex-wrap items-start justify-between gap-2">
                 <div className="min-w-0">
@@ -203,6 +281,8 @@ export const ProjectsPanel = () => {
                 <span className={`text-[11px] font-semibold px-2.5 py-0.5 rounded-full border ${STATUS_STYLE[p.status]}`}>{STATUS_LABEL[p.status]}</span>
               </div>
               {p.description && <p className="text-xs text-slate-600 whitespace-pre-line line-clamp-3">{p.description}</p>}
+              {p.descriptionPdfName && <p className="text-xs font-medium text-emerald-800">PDF joint : {p.descriptionPdfName}</p>}
+              {p.requirements?.length > 0 && <div className="flex flex-wrap gap-1.5">{p.requirements.map((requirement) => { const skill = skills.find((candidate) => candidate.id === requirement.skillId); return <span key={requirement.skillId} className={`rounded-full border px-2.5 py-1 text-[10px] font-semibold ${requirement.mandatory ? 'border-amber-200 bg-amber-50 text-amber-800' : 'border-emerald-100 bg-emerald-50 text-emerald-800'}`}>{skill?.name || 'Compétence'} · niv. {requirement.minimumLevel}{requirement.mandatory ? ' · obligatoire' : ''}</span>; })}</div>}
               <div className="flex flex-wrap items-center gap-2 pt-1">
                 {p.status === 'DRAFT' && (
                   <button type="button" onClick={() => changeStatus(p, 'PUBLISHED')} className="px-3 py-1 rounded-full bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold">
@@ -228,7 +308,8 @@ export const ProjectsPanel = () => {
               </div>
             </li>
           ))}
-        </ul>
+          </ul> : <p className="rounded-xl border border-dashed border-slate-300 bg-slate-50 px-4 py-8 text-center text-sm text-slate-500">Aucun projet ne correspond à ces filtres.</p>}
+        </div>
       )}
     </div>
   );

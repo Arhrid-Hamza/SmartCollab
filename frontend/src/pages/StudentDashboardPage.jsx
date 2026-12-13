@@ -1,8 +1,11 @@
-import React from 'react';
+import React, { useEffect, useState } from 'react';
+import { Link } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import { Navbar } from '../components/Navbar';
 import { SkillsPanel } from '../components/SkillsPanel';
-import { GraduationCap, CheckCircle2 } from 'lucide-react';
+import { ProjectRecommendationsPanel } from '../components/ProjectRecommendationsPanel';
+import { GraduationCap, CheckCircle2, BookOpen, ArrowRight } from 'lucide-react';
+import api from '../api/client';
 
 export const StudentDashboardPage = () => {
   const { user } = useAuth();
@@ -13,6 +16,8 @@ export const StudentDashboardPage = () => {
     theme: 'from-indigo-600 to-blue-600',
   };
   const Icon = roleInfo.icon;
+  const [professors, setProfessors] = useState([]);
+  useEffect(() => { api.get('/users/me/professors').then(({ data }) => setProfessors(data)).catch(() => setProfessors([])); }, []);
 
   return (
     <div className="min-h-screen bg-slate-50 flex flex-col">
@@ -69,7 +74,17 @@ export const StudentDashboardPage = () => {
           </div>
 
           <SkillsPanel />
+          <ProjectRecommendationsPanel user={user} />
         </div>
+        <section className="space-y-3">
+          <div><h2 className="text-lg font-bold text-slate-900">Mes cours et matières</h2><p className="text-sm text-slate-500">Cours, TPs et projets partagés par vos professeurs.</p></div>
+          {professors.some((p) => p.modules?.length) ? <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">{professors.flatMap((professor) => (professor.modules || []).map((moduleName) => (
+            <Link key={`${professor.id}-${moduleName}`} to={`/modules/${professor.id}?module=${encodeURIComponent(moduleName)}`} className="group rounded-2xl border border-slate-200 bg-white p-5 shadow-sm transition hover:-translate-y-0.5 hover:border-emerald-300 hover:shadow-md">
+              <div className="flex items-start justify-between gap-3"><span className="grid h-11 w-11 place-items-center rounded-xl bg-emerald-50 text-emerald-700"><BookOpen className="h-5 w-5" /></span><ArrowRight className="h-4 w-4 text-slate-400 transition group-hover:translate-x-1 group-hover:text-emerald-700" /></div>
+              <h3 className="mt-4 font-bold text-slate-900">{moduleName}</h3><p className="mt-1 text-sm text-slate-500">Pr. {professor.firstName} {professor.lastName}</p>
+            </Link>
+          )))}</div> : <p className="rounded-2xl border border-dashed border-slate-300 bg-white p-6 text-sm text-slate-500">Aucun module ne vous est encore affecté.</p>}
+        </section>
       </main>
     </div>
   );

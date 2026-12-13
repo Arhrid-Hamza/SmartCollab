@@ -27,7 +27,9 @@ public class JwtService {
         return new AuthenticatedUser(
                 userId == null ? null : UUID.fromString(userId),
                 claims.getSubject(),
-                claims.get("role", String.class)
+                claims.get("role", String.class),
+                claims.get("firstName", String.class),
+                claims.get("lastName", String.class)
         );
     }
 }

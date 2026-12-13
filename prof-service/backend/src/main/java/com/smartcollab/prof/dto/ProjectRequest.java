@@ -1,6 +1,7 @@
 package com.smartcollab.prof.dto;
 
 import java.time.LocalDateTime;
+import java.util.List;
 
 /** Création / modification d'un projet. status : DRAFT (défaut) | PUBLISHED | ASSIGNED | COMPLETED | ARCHIVED. */
 public record ProjectRequest(
@@ -10,5 +11,6 @@ public record ProjectRequest(
         Integer minTeamSize,
         Integer maxTeamSize,
         String academicYear,
-        LocalDateTime submissionDeadline
+        LocalDateTime submissionDeadline,
+        List<RequirementRequest> requirements
 ) {}

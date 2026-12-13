@@ -5,6 +5,7 @@ import com.smartcollab.prof.model.ProjectStatus;
 import java.time.LocalDateTime;
 import java.time.OffsetDateTime;
 import java.util.UUID;
+import java.util.List;
 
 public record ProjectDto(
         UUID id,
@@ -17,5 +18,7 @@ public record ProjectDto(
         String academicYear,
         LocalDateTime submissionDeadline,
         OffsetDateTime createdAt,
-        OffsetDateTime updatedAt
+        OffsetDateTime updatedAt,
+        List<RequirementDto> requirements,
+        String descriptionPdfName
 ) {}
