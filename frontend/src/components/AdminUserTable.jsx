@@ -34,6 +34,86 @@ const AvatarCell = ({ user }) => {
   );
 };
 
+const Detail = ({ label, children, wide = false }) => (
+  <div className={`min-w-0 ${wide ? 'col-span-2' : ''}`}>
+    <dt className="text-[10px] font-bold uppercase tracking-wider text-slate-500">{label}</dt>
+    <dd className="text-xs font-medium text-slate-800 break-words">{children || '—'}</dd>
+  </div>
+);
+
+const RowActions = ({ u, fullName, onSelect, onEdit, onDelete }) => (
+  <div className="inline-flex items-center gap-1 shrink-0" onClick={(e) => e.stopPropagation()}>
+    {onSelect && (
+      <button type="button" onClick={() => onSelect(u)} title="Voir la carte" aria-label={`Voir ${fullName}`} className="inline-flex items-center justify-center w-9 h-9 rounded-lg text-slate-500 hover:text-[#15885a] hover:bg-emerald-50 transition-colors cursor-pointer">
+        <Eye className="w-4 h-4" />
+      </button>
+    )}
+    {onEdit && (
+      <button type="button" onClick={() => onEdit(u)} title="Modifier" aria-label={`Modifier ${fullName}`} className="inline-flex items-center justify-center w-9 h-9 rounded-lg text-slate-500 hover:text-[#15885a] hover:bg-emerald-50 transition-colors cursor-pointer">
+        <Pencil className="w-4 h-4" />
+      </button>
+    )}
+    {onDelete && (
+      <button type="button" onClick={() => onDelete(u)} title="Supprimer" aria-label={`Supprimer ${fullName}`} className="inline-flex items-center justify-center w-9 h-9 rounded-lg text-slate-500 hover:text-rose-600 hover:bg-rose-50 transition-colors cursor-pointer">
+        <Trash2 className="w-4 h-4" />
+      </button>
+    )}
+  </div>
+);
+
+// Petit écran : une carte par utilisateur (rien à faire défiler horizontalement)
+const MobileCard = ({ u, view, onSelect, onEdit, onDelete }) => {
+  const fullName = `${u.firstName || ''} ${u.lastName || ''}`.trim();
+  const prof = u.role === 'PROFESSOR';
+  const groupes = u.groupes || [];
+  const ens = u.enseignements || [];
+  const showProf = view === 'PROFESSORS' || (view === 'ALL' && prof);
+  return (
+    <div onClick={() => onSelect?.(u)} className={`p-4 space-y-3 ${onSelect ? 'cursor-pointer' : ''}`}>
+      <div className="flex items-center gap-3">
+        <AvatarCell user={u} />
+        <div className="min-w-0 flex-1">
+          <p className="font-semibold text-slate-900 leading-snug truncate">{fullName || '—'}</p>
+          <p className="text-[11px] text-slate-500">
+            {view === 'ALL' ? (prof ? 'Professeur' : 'Étudiant') : formatSexe(u.sexe)}
+            {view === 'ALL' ? ` · ${formatSexe(u.sexe)}` : ''}
+          </p>
+        </div>
+        <RowActions u={u} fullName={fullName} onSelect={onSelect} onEdit={onEdit} onDelete={onDelete} />
+      </div>
+
+      <dl className="grid grid-cols-2 gap-x-4 gap-y-2.5">
+        <Detail label="Email" wide>
+          <a href={`mailto:${u.email}`} onClick={(e) => e.stopPropagation()} className="hover:text-[#15885a] hover:underline">{u.email}</a>
+        </Detail>
+        <Detail label="Téléphone">{u.phone}</Detail>
+        <Detail label="Campus">{`EMSI ${campusLabelOf(u.campus)}`}</Detail>
+        {!showProf && <Detail label="Matricule">{u.matricule}</Detail>}
+        {!showProf && <Detail label="Filière">{u.filiere}</Detail>}
+        {!showProf && <Detail label="Niveau">{u.niveau}</Detail>}
+        {!showProf && <Detail label="Groupe">{u.groupe}</Detail>}
+        {showProf && (
+          <Detail label="Enseignements" wide>
+            {ens.length > 0 ? (
+              <span className="block space-y-1.5">
+                {ens.map((e) => (
+                  <span key={e.niveau} className="block">
+                    <span className="font-semibold text-[#15885a]">{e.niveau} : </span>
+                    {(e.matieres || []).join(', ') || '—'}
+                    {(e.groupes || []).length > 0 && <span className="text-slate-500"> · {(e.groupes || []).join(', ')}</span>}
+                  </span>
+                ))}
+              </span>
+            ) : (
+              [u.matiere, groupes.join(', ')].filter(Boolean).join(' · ')
+            )}
+          </Detail>
+        )}
+      </dl>
+    </div>
+  );
+};
+
 /**
  * Tableau complet des utilisateurs (étudiants, professeurs, ou tous) avec toutes les informations
  * nécessaires (photo, matricule/matière, nom, email, téléphone, filière/groupes, niveau, groupe, campus)
@@ -59,7 +139,8 @@ export const AdminUserTable = ({ rows = [], view = 'STUDENTS', onSelect, onEdit,
       transition={{ duration: 0.35, ease: 'easeOut' }}
       className="rounded-2xl bg-white/60 backdrop-blur-xl backdrop-saturate-150 border border-white/75 shadow-[0_8px_32px_rgba(21,136,90,0.14),inset_0_1px_0_rgba(255,255,255,0.85)] overflow-hidden"
     >
-      <div className="overflow-x-auto">
+      {/* Grand écran : tableau complet */}
+      <div className="hidden lg:block overflow-x-auto">
         <table className="w-full min-w-[920px] text-left border-collapse">
           <thead>
             <tr className="border-b border-emerald-900/10 bg-emerald-950/[0.04] text-[11px] font-bold uppercase tracking-wider text-slate-600">
@@ -316,6 +397,13 @@ export const AdminUserTable = ({ rows = [], view = 'STUDENTS', onSelect, onEdit,
             })}
           </tbody>
         </table>
+      </div>
+
+      {/* Petit écran : cartes empilées */}
+      <div className="lg:hidden divide-y divide-emerald-900/[0.07]">
+        {rows.map((u) => (
+          <MobileCard key={u.id} u={u} view={view} onSelect={onSelect} onEdit={onEdit} onDelete={onDelete} />
+        ))}
       </div>
     </motion.div>
   );

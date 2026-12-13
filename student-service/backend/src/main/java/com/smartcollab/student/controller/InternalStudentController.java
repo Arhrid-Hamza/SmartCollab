@@ -1,5 +1,6 @@
 package com.smartcollab.student.controller;
 
+import com.smartcollab.student.repository.ModuleVisitRepository;
 import com.smartcollab.student.repository.UserSkillRepository;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
@@ -18,15 +19,18 @@ import java.util.UUID;
 public class InternalStudentController {
 
     private final UserSkillRepository userSkillRepository;
+    private final ModuleVisitRepository moduleVisitRepository;
 
-    public InternalStudentController(UserSkillRepository userSkillRepository) {
+    public InternalStudentController(UserSkillRepository userSkillRepository, ModuleVisitRepository moduleVisitRepository) {
         this.userSkillRepository = userSkillRepository;
+        this.moduleVisitRepository = moduleVisitRepository;
     }
 
     @DeleteMapping("/{userId}/skills")
     @Transactional
     public ResponseEntity<Void> purge(@PathVariable UUID userId) {
         userSkillRepository.deleteByIdUserId(userId);
+        moduleVisitRepository.deleteByUserId(userId); // dernières visites des cartes
         return ResponseEntity.noContent().build();
     }
 }

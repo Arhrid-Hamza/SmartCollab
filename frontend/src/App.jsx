@@ -6,6 +6,7 @@ import { LoginPage } from './pages/LoginPage';
 import { AdminDashboardPage } from './pages/AdminDashboardPage';
 import { StudentDashboardPage } from './pages/StudentDashboardPage';
 import { ProfDashboardPage } from './pages/ProfDashboardPage';
+import { ModulePage } from './pages/ModulePage';
 
 // Un seul frontend : la page d'accueil dépend du rôle lu dans le JWT / profil (ADMIN, PROFESSOR, STUDENT)
 const RoleHome = () => {
@@ -40,6 +41,14 @@ export function App() {
             element={
               <ProtectedRoute>
                 <RoleHome />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/modules/:professorId"
+            element={
+              <ProtectedRoute>
+                <ModulePage />
               </ProtectedRoute>
             }
           />

@@ -61,7 +61,7 @@ export const AdminDashboardPage = () => {
   );
 
   const rightBox = isAdmin ? (
-    <div className="bg-white/10 backdrop-blur-md rounded-xl px-4 py-3 border border-white/20 text-xs">
+    <div className="bg-white/10 backdrop-blur-md rounded-xl px-4 py-3 border border-white/20 text-xs shrink-0">
       <span className="text-white/70 block">Aujourd’hui</span>
       <span className="text-sm font-semibold block whitespace-nowrap">{today}</span>
     </div>
@@ -76,7 +76,7 @@ export const AdminDashboardPage = () => {
     <div
       className={`relative overflow-hidden rounded-2xl ${
         isAdmin ? 'bg-[#0c2a1e]' : `bg-gradient-to-r ${roleInfo.theme}`
-      } text-white p-6 sm:p-8 shadow-lg shadow-indigo-100 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4`}
+      } text-white p-6 sm:p-8 shadow-lg shadow-indigo-100 flex flex-col md:flex-row items-start md:items-center justify-between gap-4`}
     >
       {isAdmin && (
         <>
@@ -115,7 +115,7 @@ export const AdminDashboardPage = () => {
         </>
       )}
 
-      <div className="relative space-y-1">
+      <div className="relative space-y-1 min-w-0 flex-1">
         <div className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-white/20 text-xs font-semibold backdrop-blur-sm ${isAdmin ? 'welcome-badge' : ''}`}>
           <Icon className="w-3.5 h-3.5" />
           <span>{roleInfo.title}</span>

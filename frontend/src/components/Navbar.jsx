@@ -3,6 +3,10 @@ import { useAuth } from '../context/AuthContext';
 import { AnimatePresence, motion } from 'motion/react';
 import { LogOut, Bell, ArrowLeft, Search, ShieldCheck, BookOpen, GraduationCap } from 'lucide-react';
 import { EmsiBar, EMSI_GREEN } from './EmsiBar';
+import { AnimatedWelcome } from './AnimatedWelcome';
+import PillNav from './PillNav';
+import { ModuleMenu } from './ModuleMenu';
+import appLogo from '../assets/emsicollab-logo.png';
 
 // Barre de recherche "glass" : la loupe apparaît seule, puis la barre s'étire et la loupe glisse vers la gauche
 const SearchIcon = ({ loading }) => {
@@ -56,7 +60,7 @@ const SearchBar = ({ value, onChange, placeholder, loading = false }) => (
   </motion.label>
 );
 
-export const Navbar = ({ onBack, onHome, hideSearch = false, search = '', onSearch, searchPlaceholder = 'Rechercher…', searchLoading = false }) => {
+export const Navbar = ({ onBack, onHome, moduleNav, hideSearch = false, search = '', onSearch, searchPlaceholder = 'Rechercher…', searchLoading = false }) => {
   const { user, logout } = useAuth();
 
   const getRoleBadge = (role) => {
@@ -134,6 +138,73 @@ export const Navbar = ({ onBack, onHome, hideSearch = false, search = '', onSear
               </motion.div>
             )}
           </AnimatePresence>
+        )}
+      </EmsiBar>
+    );
+  }
+
+  // Étudiant : logo à gauche, recherche au centre (comme l'admin), "Bienvenue, Nom" animé tout à droite + déconnexion.
+  // Sur une sous-page (onBack), "Retour" remplace le bloc de droite.
+  if (user?.role === 'STUDENT') {
+    return (
+      <EmsiBar
+        showSocials={false}
+        onLogoClick={onHome || onBack}
+        center={
+          moduleNav ? (
+            // Page d'un module : pill nav au centre (logo SmartCollab + Cours / Projet / TPs)
+            <div className="flex">
+            <PillNav
+              logo={appLogo}
+              logoAlt="SmartCollab"
+              logoHref="#"
+              items={moduleNav.items.map(({ key, label }) => ({ label, href: `#${key}` }))}
+              activeHref={`#${moduleNav.active}`}
+              onItemClick={(item, _index, event) => {
+                event.preventDefault();
+                moduleNav.onSelect?.(item.href.slice(1));
+              }}
+              theme="light"
+              barColor="rgba(244, 250, 247, 0.92)"
+              highlightColor="#15885a"
+              itemStyle="pill"
+              hoverEffect="fill"
+              indicator="dot"
+              layout="split"
+              surface="glass"
+              size="md"
+              bounce={0.3}
+              stretch={0.5}
+              collapse="never"
+              intro
+            />
+            </div>
+          ) : (
+            <AnimatePresence>
+              {!hideSearch && <SearchBar key="search" value={search} onChange={onSearch} placeholder={searchPlaceholder} loading={searchLoading} />}
+            </AnimatePresence>
+          )
+        }
+      >
+        {onBack ? (
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={onBack}
+              className="inline-flex items-center gap-2 px-4 py-2 rounded-full bg-white/15 hover:bg-white/25 text-white text-sm font-semibold transition-colors"
+            >
+              <ArrowLeft className="w-4 h-4" />
+              <span className="hidden sm:inline">Retour</span>
+            </button>
+            {moduleNav && <ModuleMenu items={moduleNav.items} active={moduleNav.active} onSelect={moduleNav.onSelect} />}
+          </div>
+        ) : (
+          <div className="flex items-center gap-3">
+            <span className="hidden md:inline-flex">
+              <AnimatedWelcome name={`${user.firstName ?? ''} ${user.lastName ?? ''}`} />
+            </span>
+            {logoutButton}
+          </div>
         )}
       </EmsiBar>
     );

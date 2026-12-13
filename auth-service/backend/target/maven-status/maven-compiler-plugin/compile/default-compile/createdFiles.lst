@@ -4,12 +4,14 @@ com\smartcollab\auth\model\Campus.class
 com\smartcollab\auth\dto\InternalBatchItem.class
 com\smartcollab\auth\model\Role.class
 com\smartcollab\auth\model\ProfessorAssignmentsConverter$1.class
+com\smartcollab\auth\dto\StudentProfessorDto.class
 com\smartcollab\auth\security\JwtService.class
 com\smartcollab\auth\AuthApplication.class
 com\smartcollab\auth\dto\ProfessorAssignment.class
 com\smartcollab\auth\security\SecurityConfig.class
 com\smartcollab\auth\dto\AuthResponse.class
 com\smartcollab\auth\service\AuthService.class
+com\smartcollab\auth\service\StudentProfessorService.class
 com\smartcollab\auth\dto\RegisterRequest.class
 com\smartcollab\auth\service\UserAccountService.class
 com\smartcollab\auth\controller\UserController.class

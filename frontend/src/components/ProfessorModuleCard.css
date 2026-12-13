@@ -1,0 +1,288 @@
+@import url('https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@500;600;700;800&display=swap');
+
+/* ---------- Fond de la page étudiant : dégradé simple, vert frais -> blanc, fixe derrière les cartes ---------- */
+.mcard-bg {
+  position: fixed;
+  top: 4rem; /* sous la navbar (h-16) */
+  right: 0;
+  bottom: 0;
+  left: 0;
+  z-index: 0;
+  pointer-events: none;
+  background:
+    linear-gradient(180deg, #8edcc5 0%, #b9ecdd 28%, #dcf6ee 60%, #f4fcf9 100%);
+}
+
+/* ---------- Carte module en verre, couleur dégradée depuis le haut ---------- */
+.mcard {
+  --h: 152;
+  --s: 78%;
+  --ink: hsl(var(--h) 70% 13%);
+  --ink-soft: hsl(var(--h) 38% 24%);
+  --mx: 50%;
+  --my: 0%;
+
+  position: relative;
+  isolation: isolate;
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  min-height: 214px;
+  padding: 20px 20px 16px;
+  text-align: left;
+  cursor: pointer;
+  overflow: hidden;
+  border-radius: 28px;
+  font-family: 'Plus Jakarta Sans', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif;
+  color: var(--ink);
+
+  /* dégradé : couleur franche en haut -> verre clair en bas */
+  background:
+    linear-gradient(
+      180deg,
+      hsl(var(--h) var(--s) 60% / 0.82) 0%,
+      hsl(var(--h) var(--s) 70% / 0.55) 34%,
+      hsl(var(--h) 70% 88% / 0.34) 68%,
+      hsl(0 0% 100% / 0.36) 100%
+    );
+  -webkit-backdrop-filter: blur(22px) saturate(170%);
+  backdrop-filter: blur(22px) saturate(170%);
+  border: 1px solid rgba(255, 255, 255, 0.72);
+  box-shadow:
+    inset 0 1.5px 0 rgba(255, 255, 255, 0.95),
+    inset 0 -1px 0 rgba(255, 255, 255, 0.35),
+    inset 0 0 28px rgba(255, 255, 255, 0.14),
+    0 14px 34px hsl(var(--h) 70% 38% / 0.22),
+    0 2px 6px hsl(var(--h) 70% 30% / 0.1);
+  transition: box-shadow 0.35s ease, border-color 0.35s ease;
+}
+
+.mcard:hover {
+  border-color: rgba(255, 255, 255, 0.95);
+  box-shadow:
+    inset 0 1.5px 0 #fff,
+    inset 0 -1px 0 rgba(255, 255, 255, 0.45),
+    inset 0 0 34px rgba(255, 255, 255, 0.22),
+    0 22px 48px hsl(var(--h) 75% 36% / 0.34),
+    0 4px 10px hsl(var(--h) 70% 30% / 0.14);
+}
+
+.mcard:focus-visible {
+  outline: none;
+  box-shadow:
+    0 0 0 4px hsl(var(--h) 80% 70% / 0.55),
+    0 14px 34px hsl(var(--h) 70% 38% / 0.22);
+}
+
+/* reflet incurvé, comme sur une vitre */
+.mcard::before {
+  content: '';
+  position: absolute;
+  z-index: -1;
+  top: -42%;
+  left: -18%;
+  width: 92%;
+  height: 92%;
+  border-radius: 50%;
+  background: linear-gradient(160deg, rgba(255, 255, 255, 0.5) 0%, rgba(255, 255, 255, 0) 62%);
+  transform: rotate(-12deg);
+  pointer-events: none;
+}
+
+/* éclat qui traverse la carte au survol */
+.mcard::after {
+  content: '';
+  position: absolute;
+  z-index: 3;
+  top: -10%;
+  bottom: -10%;
+  left: 0;
+  width: 34%;
+  background: linear-gradient(100deg, transparent, rgba(255, 255, 255, 0.55), transparent);
+  transform: translateX(-180%) skewX(-18deg);
+  pointer-events: none;
+}
+.mcard:hover::after {
+  transform: translateX(520%) skewX(-18deg);
+  transition: transform 1s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+/* lumière qui suit le pointeur */
+.mcard__glare {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  opacity: 0;
+  pointer-events: none;
+  background: radial-gradient(260px circle at var(--mx) var(--my), rgba(255, 255, 255, 0.6), transparent 62%);
+  transition: opacity 0.3s ease;
+}
+.mcard:hover .mcard__glare {
+  opacity: 1;
+}
+
+/* ----- En-tête : photo + nom du professeur ----- */
+.mcard__head {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+}
+
+/* anneau lumineux autour de la photo : tourne au survol */
+@property --mcard-angle {
+  syntax: '<angle>';
+  inherits: false;
+  initial-value: 0deg;
+}
+.mcard__avatar {
+  flex: none;
+  width: 58px;
+  height: 58px;
+  padding: 3px;
+  border-radius: 50%;
+  background: conic-gradient(from var(--mcard-angle), #fff, hsl(var(--h) 85% 55%), #fff, hsl(calc(var(--h) + 40) 85% 65%), #fff);
+  box-shadow: 0 6px 16px hsl(var(--h) 70% 25% / 0.3);
+  transition: transform 0.35s cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+.mcard:hover .mcard__avatar {
+  transform: scale(1.08) rotate(-4deg);
+  animation: mcard-spin 3s linear infinite;
+}
+@keyframes mcard-spin {
+  to { --mcard-angle: 360deg; }
+}
+.mcard__avatar > * {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  height: 100%;
+  border-radius: 50%;
+  object-fit: cover;
+  border: 2px solid #fff;
+  background: hsl(var(--h) 80% 94%);
+  color: hsl(var(--h) 70% 26%);
+  font-weight: 800;
+  font-size: 1.05rem;
+}
+
+.mcard__prof {
+  min-width: 0;
+  font-size: 0.98rem;
+  font-weight: 700;
+  line-height: 1.2;
+  letter-spacing: -0.005em;
+  color: var(--ink);
+  overflow-wrap: anywhere;
+}
+.mcard__prof small {
+  display: block;
+  margin-bottom: 2px;
+  font-size: 0.7rem;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  color: var(--ink-soft);
+  opacity: 0.85;
+}
+
+/* ----- Titre du module ----- */
+.mcard__body {
+  position: relative;
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  padding: 18px 4px 14px;
+  text-align: center;
+}
+
+.mcard__title {
+  margin: 0;
+  font-size: clamp(1.3rem, 1.1rem + 0.7vw, 1.65rem);
+  font-weight: 800;
+  line-height: 1.15;
+  letter-spacing: -0.025em;
+  overflow-wrap: anywhere;
+  display: -webkit-box;
+  -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.mcard__word {
+  display: inline-block;
+  margin-right: 0.26em;
+  background-image: linear-gradient(
+    100deg,
+    hsl(var(--h) 75% 12%) 0%,
+    hsl(var(--h) 80% 22%) 45%,
+    hsl(var(--h) 90% 32%) 50%,
+    hsl(var(--h) 80% 22%) 55%,
+    hsl(var(--h) 75% 12%) 100%
+  );
+  background-size: 260% 100%;
+  background-position: 100% 0;
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  -webkit-text-fill-color: transparent;
+  transition: background-position 1.1s cubic-bezier(0.22, 1, 0.36, 1);
+}
+.mcard:hover .mcard__word {
+  background-position: 0 0;
+}
+
+/* trait sous le titre : se dessine à l'arrivée, s'allonge au survol */
+.mcard__rule {
+  width: 34px;
+  height: 4px;
+  border-radius: 4px;
+  background: linear-gradient(90deg, hsl(var(--h) 90% 38%), hsl(calc(var(--h) + 40) 95% 62%));
+  transform-origin: left center;
+  animation: mcard-rule 0.7s cubic-bezier(0.22, 1, 0.36, 1) 0.55s backwards;
+  transition: width 0.45s cubic-bezier(0.22, 1, 0.36, 1);
+}
+.mcard:hover .mcard__rule {
+  width: 78px;
+}
+@keyframes mcard-rule {
+  from { transform: scaleX(0); opacity: 0; }
+  to   { transform: scaleX(1); opacity: 1; }
+}
+
+/* ----- Date de dernière visite : petite pastille de verre ----- */
+.mcard__foot {
+  position: relative;
+  display: flex;
+  justify-content: flex-end;
+}
+.mcard__visit {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 11px 5px 9px;
+  border-radius: 999px;
+  font-size: 0.72rem;
+  font-weight: 600;
+  color: var(--ink-soft);
+  background: rgba(255, 255, 255, 0.5);
+  -webkit-backdrop-filter: blur(10px);
+  backdrop-filter: blur(10px);
+  border: 1px solid rgba(255, 255, 255, 0.85);
+  box-shadow: inset 0 1px 0 #fff, 0 2px 8px hsl(var(--h) 60% 30% / 0.08);
+}
+.mcard__visit svg {
+  transition: transform 0.6s cubic-bezier(0.34, 1.2, 0.5, 1);
+}
+.mcard:hover .mcard__visit svg {
+  transform: rotate(360deg);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .mcard__rule,
+  .mcard:hover .mcard__avatar { animation: none; }
+  .mcard:hover::after { transition: none; }
+}

@@ -31,6 +31,11 @@ Les services ne contiennent que leur **backend** (`<service>/backend`). Le front
 5. Les services se parlent aussi **par la gateway** : `admin-service` → `/api/v1/internal/users/**` (auth), `/api/v1/internal/students/**` (student) et `/api/v1/internal/professors/**` (prof), avec le JWT ADMIN de la requête. Chaque service vérifie lui-même le JWT (même `jwt.secret` / `JWT_SECRET`).
 6. Déconnexion → retour sur `/login`.
 
+## Page étudiant (cartes des professeurs)
+- `GET /api/v1/users/me/professors` (auth-service, rôle STUDENT) : professeurs du **même campus** (ou campus `ALL`) dont un enseignement correspond au **niveau** et au **groupe** de l'étudiant. Une carte par (professeur, module).
+- `GET` / `POST /api/v1/students/me/visits` (student-service, table `module_visits` dans `student_db`) : date de dernière ouverture de chaque carte (affichée en bas à droite). Le clic sur une carte enregistre la visite puis ouvre `/modules/:professorId?module=…` (page vide pour l'instant).
+- Quand un étudiant est supprimé, ses compétences et ses visites sont effacées dans `student_db`.
+
 ## Lancer tous les services (Linux / macOS, Bash)
 
 Pré-requis : Docker Compose, Java 21, Maven, Node.js + npm. Les commandes ci-dessous utilisent le MySQL Docker du projet (`localhost:3307`, utilisateur `root`, mot de passe `rootpassword`). Lance d'abord la base :

@@ -10,6 +10,7 @@ C:\Users\user\SmartCollab\auth-service\backend\src\main\java\com\smartcollab\aut
 C:\Users\user\SmartCollab\auth-service\backend\src\main\java\com\smartcollab\auth\dto\InternalUserRequest.java
 C:\Users\user\SmartCollab\auth-service\backend\src\main\java\com\smartcollab\auth\dto\ProfessorAssignment.java
 C:\Users\user\SmartCollab\auth-service\backend\src\main\java\com\smartcollab\auth\dto\RegisterRequest.java
+C:\Users\user\SmartCollab\auth-service\backend\src\main\java\com\smartcollab\auth\dto\StudentProfessorDto.java
 C:\Users\user\SmartCollab\auth-service\backend\src\main\java\com\smartcollab\auth\dto\UserDto.java
 C:\Users\user\SmartCollab\auth-service\backend\src\main\java\com\smartcollab\auth\model\Campus.java
 C:\Users\user\SmartCollab\auth-service\backend\src\main\java\com\smartcollab\auth\model\ProfessorAssignmentsConverter.java
@@ -21,4 +22,5 @@ C:\Users\user\SmartCollab\auth-service\backend\src\main\java\com\smartcollab\aut
 C:\Users\user\SmartCollab\auth-service\backend\src\main\java\com\smartcollab\auth\security\JwtService.java
 C:\Users\user\SmartCollab\auth-service\backend\src\main\java\com\smartcollab\auth\security\SecurityConfig.java
 C:\Users\user\SmartCollab\auth-service\backend\src\main\java\com\smartcollab\auth\service\AuthService.java
+C:\Users\user\SmartCollab\auth-service\backend\src\main\java\com\smartcollab\auth\service\StudentProfessorService.java
 C:\Users\user\SmartCollab\auth-service\backend\src\main\java\com\smartcollab\auth\service\UserAccountService.java
