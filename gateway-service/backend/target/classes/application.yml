@@ -18,6 +18,10 @@ spring:
             allowCredentials: true
             maxAge: 3600
       routes:
+        - id: prof-material-pdfs
+          uri: ${services.prof-service.url}
+          predicates:
+            - Path=/api/v1/modules/**
         - id: auth-service
           uri: ${services.auth-service.url}
           predicates:
