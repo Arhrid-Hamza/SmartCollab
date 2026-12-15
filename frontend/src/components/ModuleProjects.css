@@ -1,0 +1,99 @@
+/* Papiers du dossier d'un projet (Description / Règles / Compétences) : tailles relatives à --folder-scale */
+.mp-paper {
+  --mh: 152;
+  display: flex;
+  height: 100%;
+  box-sizing: border-box;
+  flex-direction: column;
+  padding: calc(9px * var(--folder-scale)) calc(9px * var(--folder-scale)) calc(6px * var(--folder-scale));
+  color: hsl(var(--mh) 30% 22%);
+  font-family: 'Plus Jakarta Sans', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif;
+}
+
+.mp-paper__title {
+  margin: 0;
+  text-align: center;
+  font-size: calc(10.5px * var(--folder-scale));
+  font-weight: 800;
+  letter-spacing: -0.01em;
+  line-height: 1.15;
+  color: hsl(var(--mh) 70% 16%);
+}
+
+.mp-paper__rule {
+  width: calc(26px * var(--folder-scale));
+  height: calc(2.5px * var(--folder-scale));
+  margin: calc(4px * var(--folder-scale)) auto calc(6px * var(--folder-scale));
+  border-radius: 4px;
+  background: linear-gradient(90deg, hsl(var(--mh) 70% 34%), hsl(calc(var(--mh) + 40) 80% 55%));
+  flex: none;
+}
+
+.mp-paper__body {
+  min-height: 0;
+  flex: 1;
+  overflow: hidden;
+  font-size: calc(6.1px * var(--folder-scale));
+  line-height: 1.42;
+}
+
+.mp-paper__clamp {
+  margin: 0;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 12;
+  overflow: hidden;
+  white-space: pre-line;
+}
+
+.mp-paper__lead {
+  margin: 0 0 calc(3px * var(--folder-scale));
+  font-weight: 700;
+}
+
+.mp-paper__list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: calc(3.2px * var(--folder-scale));
+}
+
+.mp-paper__list li {
+  position: relative;
+  padding-left: calc(8px * var(--folder-scale));
+}
+
+.mp-paper__list li::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: 0.55em;
+  width: calc(3.4px * var(--folder-scale));
+  height: calc(3.4px * var(--folder-scale));
+  border-radius: 50%;
+  background: hsl(var(--mh) 70% 38%);
+}
+
+.mp-paper__list b {
+  font-weight: 800;
+  color: hsl(var(--mh) 70% 16%);
+}
+
+.mp-paper__tag {
+  display: inline-block;
+  margin-left: calc(2px * var(--folder-scale));
+  padding: 0 calc(3px * var(--folder-scale));
+  border-radius: 999px;
+  background: hsl(38 95% 90%);
+  color: hsl(30 80% 28%);
+  font-size: 0.85em;
+  font-weight: 700;
+}
+
+.mp-paper__empty {
+  margin: 0;
+  text-align: center;
+  opacity: 0.7;
+}

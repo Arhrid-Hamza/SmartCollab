@@ -10,6 +10,7 @@ C:\Users\user\SmartCollab\auth-service\backend\src\main\java\com\smartcollab\aut
 C:\Users\user\SmartCollab\auth-service\backend\src\main\java\com\smartcollab\auth\dto\InternalUserRequest.java
 C:\Users\user\SmartCollab\auth-service\backend\src\main\java\com\smartcollab\auth\dto\ProfessorAssignment.java
 C:\Users\user\SmartCollab\auth-service\backend\src\main\java\com\smartcollab\auth\dto\RegisterRequest.java
+C:\Users\user\SmartCollab\auth-service\backend\src\main\java\com\smartcollab\auth\dto\StudentOptionDto.java
 C:\Users\user\SmartCollab\auth-service\backend\src\main\java\com\smartcollab\auth\dto\StudentProfessorDto.java
 C:\Users\user\SmartCollab\auth-service\backend\src\main\java\com\smartcollab\auth\dto\UserDto.java
 C:\Users\user\SmartCollab\auth-service\backend\src\main\java\com\smartcollab\auth\model\Campus.java

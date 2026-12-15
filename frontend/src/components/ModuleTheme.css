@@ -1,0 +1,9 @@
+/* Pill nav d'une page module : le rond du logo prend la couleur de la carte cliquée (--mh = teinte HSL) */
+.pill-nav.pn-accent .pill-nav__logo {
+  background: hsl(var(--mh) 68% 42%);
+  box-shadow: 0 6px 16px -6px hsl(var(--mh) 70% 20% / 0.55);
+}
+
+.pill-nav.pn-accent .pill-nav__mark img {
+  filter: brightness(0) invert(1);
+}

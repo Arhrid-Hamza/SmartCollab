@@ -7,6 +7,7 @@ import { AnimatedWelcome } from './AnimatedWelcome';
 import PillNav from './PillNav';
 import { ModuleMenu } from './ModuleMenu';
 import appLogo from '../assets/emsicollab-logo.png';
+import './ModuleTheme.css';
 
 // Barre de recherche "glass" : la loupe apparaît seule, puis la barre s'étire et la loupe glisse vers la gauche
 const SearchIcon = ({ loading }) => {
@@ -60,8 +61,10 @@ const SearchBar = ({ value, onChange, placeholder, loading = false }) => (
   </motion.label>
 );
 
-export const Navbar = ({ onBack, onHome, moduleNav, hideSearch = false, search = '', onSearch, searchPlaceholder = 'Rechercher…', searchLoading = false }) => {
+export const Navbar = ({ onBack, onHome, moduleNav, hideSearch = false, search = '', onSearch, searchPlaceholder = 'Rechercher…', searchLoading = false, accentHue = null }) => {
   const { user, logout } = useAuth();
+  // Page d'un module : la barre et le pill nav prennent la couleur (teinte) de la carte sur laquelle l'étudiant a cliqué
+  const accent = accentHue !== null && accentHue !== undefined ? `hsl(${accentHue} 68% 30%)` : null;
 
   const getRoleBadge = (role) => {
     switch (role) {
@@ -150,6 +153,7 @@ export const Navbar = ({ onBack, onHome, moduleNav, hideSearch = false, search =
       <EmsiBar
         showSocials={false}
         onLogoClick={onHome || onBack}
+        color={accent}
         center={
           moduleNav ? (
             // Page d'un module : pill nav au centre (logo SmartCollab + Cours / Projet / TPs)
@@ -166,7 +170,9 @@ export const Navbar = ({ onBack, onHome, moduleNav, hideSearch = false, search =
               }}
               theme="light"
               barColor="rgba(244, 250, 247, 0.92)"
-              highlightColor="#15885a"
+              highlightColor={accent || '#15885a'}
+              className={accent ? 'pn-accent' : ''}
+              style={accent ? { '--mh': accentHue } : undefined}
               itemStyle="pill"
               hoverEffect="fill"
               indicator="dot"

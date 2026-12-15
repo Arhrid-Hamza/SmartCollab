@@ -17,9 +17,9 @@ const SOCIALS = [
 ];
 
 // Barre verte EMSI pleine largeur : logo à gauche (clic = accueil), réseaux sociaux à droite (hauteur 64px)
-export const EmsiBar = ({ children, center, showSocials = true, onLogoClick }) => (
+export const EmsiBar = ({ children, center, showSocials = true, onLogoClick, color }) => (
   <header
-    style={{ backgroundColor: EMSI_GREEN }}
+    style={{ backgroundColor: color || EMSI_GREEN, transition: 'background-color 0.4s ease' }}
     className="h-16 w-full shrink-0 sticky top-0 z-30 shadow-md shadow-black/10"
   >
     <div className="h-full w-full px-4 sm:px-6 flex items-center justify-between">
