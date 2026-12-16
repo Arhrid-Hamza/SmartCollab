@@ -6,6 +6,7 @@ import { useAuth } from '../context/AuthContext';
 import Counter from './Counter';
 import Folder from './Folder';
 import FoldText from './FoldText';
+import ProjectGroupsCard from './ProjectGroupsCard';
 import appLogo from '../assets/emsicollab-logo.png';
 import './ModuleProjects.css';
 
@@ -190,6 +191,9 @@ const ProjectDetail = ({ project, hue, skills, onOpenPdf }) => {
           </button>
         )}
       </motion.div>
+
+      {/* Plus bas dans la page (scroll) : informations du groupe pour ce projet */}
+      <ProjectGroupsCard key={project.id} project={project} hue={hue} />
     </div>
   );
 };

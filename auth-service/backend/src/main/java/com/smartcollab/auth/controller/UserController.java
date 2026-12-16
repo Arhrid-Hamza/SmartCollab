@@ -1,5 +1,6 @@
 package com.smartcollab.auth.controller;
 
+import com.smartcollab.auth.dto.ClassmateDto;
 import com.smartcollab.auth.dto.StudentProfessorDto;
 import com.smartcollab.auth.dto.StudentOptionDto;
 import com.smartcollab.auth.dto.UserDto;
@@ -51,6 +52,31 @@ public class UserController {
     public List<StudentProfessorDto> myProfessors(@AuthenticationPrincipal User currentUser) {
         User student = userRepository.findById(currentUser.getId()).orElse(currentUser);
         return studentProfessorService.forStudent(student);
+    }
+
+    /** Camarades de l'étudiant connecté : même campus, même niveau et même groupe (lui-même exclu). */
+    @GetMapping("/me/classmates")
+    @PreAuthorize("hasRole('STUDENT')")
+    public List<ClassmateDto> myClassmates(@AuthenticationPrincipal User currentUser) {
+        User me = userRepository.findById(currentUser.getId()).orElse(currentUser);
+        return userRepository.findByRole(Role.STUDENT).stream()
+                .filter(other -> !other.getId().equals(me.getId()))
+                .filter(other -> other.getCampus() != null && other.getCampus() == me.getCampus())
+                .filter(other -> sameText(other.getGroupe(), me.getGroupe()))
+                .filter(other -> sameText(other.getNiveau(), me.getNiveau()))
+                .sorted(java.util.Comparator
+                        .comparing((User u) -> nullToEmpty(u.getLastName()).toLowerCase())
+                        .thenComparing(u -> nullToEmpty(u.getFirstName()).toLowerCase()))
+                .map(other -> new ClassmateDto(other.getId(), other.getFirstName(), other.getLastName(), other.getStudentIdentifier()))
+                .toList();
+    }
+
+    private static boolean sameText(String a, String b) {
+        return a != null && b != null && a.trim().equalsIgnoreCase(b.trim());
+    }
+
+    private static String nullToEmpty(String value) {
+        return value == null ? "" : value;
     }
 
     @GetMapping("/students")

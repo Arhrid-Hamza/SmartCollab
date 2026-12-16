@@ -1,0 +1,12 @@
+package com.smartcollab.student.repository;
+
+import com.smartcollab.student.model.ProjectTeam;
+import org.springframework.data.jpa.repository.JpaRepository;
+
+import java.util.List;
+import java.util.UUID;
+
+public interface ProjectTeamRepository extends JpaRepository<ProjectTeam, UUID> {
+    List<ProjectTeam> findByProjectIdOrderByCreatedAtAsc(UUID projectId);
+    boolean existsByProjectIdAndNameKey(UUID projectId, String nameKey);
+}

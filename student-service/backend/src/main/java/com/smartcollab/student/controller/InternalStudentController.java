@@ -2,6 +2,7 @@ package com.smartcollab.student.controller;
 
 import com.smartcollab.student.repository.ModuleVisitRepository;
 import com.smartcollab.student.repository.UserSkillRepository;
+import com.smartcollab.student.service.ProjectTeamService;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.transaction.annotation.Transactional;
@@ -20,10 +21,13 @@ public class InternalStudentController {
 
     private final UserSkillRepository userSkillRepository;
     private final ModuleVisitRepository moduleVisitRepository;
+    private final ProjectTeamService projectTeamService;
 
-    public InternalStudentController(UserSkillRepository userSkillRepository, ModuleVisitRepository moduleVisitRepository) {
+    public InternalStudentController(UserSkillRepository userSkillRepository, ModuleVisitRepository moduleVisitRepository,
+                                     ProjectTeamService projectTeamService) {
         this.userSkillRepository = userSkillRepository;
         this.moduleVisitRepository = moduleVisitRepository;
+        this.projectTeamService = projectTeamService;
     }
 
     @DeleteMapping("/{userId}/skills")
@@ -31,6 +35,7 @@ public class InternalStudentController {
     public ResponseEntity<Void> purge(@PathVariable UUID userId) {
         userSkillRepository.deleteByIdUserId(userId);
         moduleVisitRepository.deleteByUserId(userId); // dernières visites des cartes
+        projectTeamService.removeStudent(userId);     // groupes de projets
         return ResponseEntity.noContent().build();
     }
 }
