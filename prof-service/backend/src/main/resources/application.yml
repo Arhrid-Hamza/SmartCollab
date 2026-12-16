@@ -1,7 +1,7 @@
 server:
   port: 8087
   error:
-    include-message: always
+    include-message: never
 
 spring:
   application:
@@ -30,3 +30,5 @@ jwt:
 services:
   auth-service:
     url: ${AUTH_SERVICE_URL:http://localhost:8081}
+  student-service:
+    url: ${STUDENT_SERVICE_URL:http://localhost:8086}
