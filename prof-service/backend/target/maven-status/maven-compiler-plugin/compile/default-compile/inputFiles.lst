@@ -5,9 +5,13 @@ C:\Users\user\SmartCollab\prof-service\backend\src\main\java\com\smartcollab\pro
 C:\Users\user\SmartCollab\prof-service\backend\src\main\java\com\smartcollab\prof\dto\ApplicationDecisionRequest.java
 C:\Users\user\SmartCollab\prof-service\backend\src\main\java\com\smartcollab\prof\dto\ApplicationDto.java
 C:\Users\user\SmartCollab\prof-service\backend\src\main\java\com\smartcollab\prof\dto\ApplicationRequest.java
+C:\Users\user\SmartCollab\prof-service\backend\src\main\java\com\smartcollab\prof\dto\MilestoneDto.java
+C:\Users\user\SmartCollab\prof-service\backend\src\main\java\com\smartcollab\prof\dto\MilestoneProgressRequest.java
+C:\Users\user\SmartCollab\prof-service\backend\src\main\java\com\smartcollab\prof\dto\MilestoneRequest.java
 C:\Users\user\SmartCollab\prof-service\backend\src\main\java\com\smartcollab\prof\dto\ModuleMaterialDto.java
 C:\Users\user\SmartCollab\prof-service\backend\src\main\java\com\smartcollab\prof\dto\ProjectDto.java
 C:\Users\user\SmartCollab\prof-service\backend\src\main\java\com\smartcollab\prof\dto\ProjectRequest.java
+C:\Users\user\SmartCollab\prof-service\backend\src\main\java\com\smartcollab\prof\dto\ProjectVisitDto.java
 C:\Users\user\SmartCollab\prof-service\backend\src\main\java\com\smartcollab\prof\dto\RequirementDto.java
 C:\Users\user\SmartCollab\prof-service\backend\src\main\java\com\smartcollab\prof\dto\RequirementRequest.java
 C:\Users\user\SmartCollab\prof-service\backend\src\main\java\com\smartcollab\prof\dto\StatusRequest.java
@@ -16,12 +20,15 @@ C:\Users\user\SmartCollab\prof-service\backend\src\main\java\com\smartcollab\pro
 C:\Users\user\SmartCollab\prof-service\backend\src\main\java\com\smartcollab\prof\model\ModuleMaterial.java
 C:\Users\user\SmartCollab\prof-service\backend\src\main\java\com\smartcollab\prof\model\Project.java
 C:\Users\user\SmartCollab\prof-service\backend\src\main\java\com\smartcollab\prof\model\ProjectApplication.java
+C:\Users\user\SmartCollab\prof-service\backend\src\main\java\com\smartcollab\prof\model\ProjectMilestone.java
 C:\Users\user\SmartCollab\prof-service\backend\src\main\java\com\smartcollab\prof\model\ProjectRequirement.java
 C:\Users\user\SmartCollab\prof-service\backend\src\main\java\com\smartcollab\prof\model\ProjectStatus.java
+C:\Users\user\SmartCollab\prof-service\backend\src\main\java\com\smartcollab\prof\model\ProjectVisit.java
 C:\Users\user\SmartCollab\prof-service\backend\src\main\java\com\smartcollab\prof\ProfApplication.java
 C:\Users\user\SmartCollab\prof-service\backend\src\main\java\com\smartcollab\prof\repository\ModuleMaterialRepository.java
 C:\Users\user\SmartCollab\prof-service\backend\src\main\java\com\smartcollab\prof\repository\ProjectApplicationRepository.java
 C:\Users\user\SmartCollab\prof-service\backend\src\main\java\com\smartcollab\prof\repository\ProjectRepository.java
+C:\Users\user\SmartCollab\prof-service\backend\src\main\java\com\smartcollab\prof\repository\ProjectVisitRepository.java
 C:\Users\user\SmartCollab\prof-service\backend\src\main\java\com\smartcollab\prof\security\AuthenticatedUser.java
 C:\Users\user\SmartCollab\prof-service\backend\src\main\java\com\smartcollab\prof\security\CorsConfig.java
 C:\Users\user\SmartCollab\prof-service\backend\src\main\java\com\smartcollab\prof\security\JwtAuthFilter.java
@@ -30,3 +37,4 @@ C:\Users\user\SmartCollab\prof-service\backend\src\main\java\com\smartcollab\pro
 C:\Users\user\SmartCollab\prof-service\backend\src\main\java\com\smartcollab\prof\service\ApplicationService.java
 C:\Users\user\SmartCollab\prof-service\backend\src\main\java\com\smartcollab\prof\service\ModuleMaterialService.java
 C:\Users\user\SmartCollab\prof-service\backend\src\main\java\com\smartcollab\prof\service\ProjectService.java
+C:\Users\user\SmartCollab\prof-service\backend\src\main\java\com\smartcollab\prof\service\ProjectVisitService.java

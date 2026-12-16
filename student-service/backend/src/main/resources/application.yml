@@ -26,3 +26,5 @@ jwt:
 services:
   prof-service:
     url: ${PROF_SERVICE_URL:http://localhost:8087}
+  auth-service:
+    url: ${AUTH_SERVICE_URL:http://localhost:8081}

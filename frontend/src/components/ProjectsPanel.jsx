@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { FolderKanban, Plus, Pencil, Trash2, X, Code2, Search, ListFilter, RotateCcw, UploadCloud, ListChecks, Activity } from 'lucide-react';
+import { ProjectTeamsList } from './ProjectTeamsList';
 import api from '../api/client';
 import { confirmAction, showToast } from '../lib/alerts';
 import { safeErrorMessage } from '../lib/safeErrorMessage';
@@ -295,6 +296,7 @@ export const ProjectsPanel = ({ onProjectsChange, onTrack, compact = false }) =>
               {p.descriptionPdfName && <p className="text-xs font-medium text-emerald-800">PDF joint : {p.descriptionPdfName}</p>}
               {p.requirements?.length > 0 && <div className="flex flex-wrap gap-1.5">{p.requirements.map((requirement) => { const skill = skills.find((candidate) => candidate.id === requirement.skillId); return <span key={requirement.skillId} className="rounded-full border border-emerald-100 bg-emerald-50 px-2.5 py-1 text-[10px] font-semibold text-emerald-800">{skill?.name || 'Compétence'}</span>; })}</div>}
               {p.milestones?.length > 0 && <p className="text-xs text-slate-500">{p.milestones.length} étape{p.milestones.length > 1 ? 's' : ''} : {p.milestones.map((milestone) => milestone.title).join(' · ')}</p>}
+              {['PUBLISHED', 'ASSIGNED', 'COMPLETED'].includes(p.status) && <ProjectTeamsList project={p} />}
               <div className="flex flex-wrap items-center gap-2 pt-1">
                 <button type="button" onClick={() => onTrack?.(p)} className="inline-flex items-center gap-1 rounded-full border border-indigo-200 bg-indigo-50 px-3 py-1 text-xs font-semibold text-indigo-800 hover:bg-indigo-100">
                   <Activity className="h-3 w-3" /> Suivre

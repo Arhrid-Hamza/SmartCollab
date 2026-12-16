@@ -25,9 +25,15 @@ public class ProjectTeamController {
         this.service = service;
     }
 
+    /** Étudiant : groupes du projet. Professeur propriétaire du projet : mêmes groupes + campus, année, groupe de classe et nom du projet. */
     @GetMapping
-    @PreAuthorize("hasRole('STUDENT')")
-    public List<ProjectTeamDto> list(@PathVariable UUID projectId) {
+    @PreAuthorize("hasAnyRole('STUDENT', 'PROFESSOR')")
+    public List<ProjectTeamDto> list(@PathVariable UUID projectId,
+                                     @AuthenticationPrincipal AuthenticatedUser me,
+                                     Authentication authentication) {
+        if ("PROFESSOR".equals(me.role())) {
+            return service.listForProfessor(projectId, (String) authentication.getCredentials());
+        }
         return service.list(projectId);
     }
 
@@ -36,8 +42,9 @@ public class ProjectTeamController {
     @ResponseStatus(HttpStatus.CREATED)
     public ProjectTeamDto create(@PathVariable UUID projectId,
                                  @AuthenticationPrincipal AuthenticatedUser me,
+                                 Authentication authentication,
                                  @RequestBody ProjectTeamRequest request) {
-        return service.create(projectId, me.userId(), request);
+        return service.create(projectId, me.userId(), request, (String) authentication.getCredentials());
     }
 
     @DeleteMapping("/{teamId}")

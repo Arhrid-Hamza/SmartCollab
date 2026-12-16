@@ -6,6 +6,7 @@ C:\Users\user\SmartCollab\auth-service\backend\src\main\java\com\smartcollab\aut
 C:\Users\user\SmartCollab\auth-service\backend\src\main\java\com\smartcollab\auth\controller\UserController.java
 C:\Users\user\SmartCollab\auth-service\backend\src\main\java\com\smartcollab\auth\dto\AuthRequest.java
 C:\Users\user\SmartCollab\auth-service\backend\src\main\java\com\smartcollab\auth\dto\AuthResponse.java
+C:\Users\user\SmartCollab\auth-service\backend\src\main\java\com\smartcollab\auth\dto\CampusStudentDto.java
 C:\Users\user\SmartCollab\auth-service\backend\src\main\java\com\smartcollab\auth\dto\ClassmateDto.java
 C:\Users\user\SmartCollab\auth-service\backend\src\main\java\com\smartcollab\auth\dto\InternalBatchItem.java
 C:\Users\user\SmartCollab\auth-service\backend\src\main\java\com\smartcollab\auth\dto\InternalUserRequest.java

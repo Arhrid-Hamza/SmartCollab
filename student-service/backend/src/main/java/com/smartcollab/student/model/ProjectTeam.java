@@ -45,6 +45,26 @@ public class ProjectTeam {
     @Column(name = "created_at", nullable = false)
     private OffsetDateTime createdAt;
 
+    /** Infos de classe du groupe (copiées du compte du créateur) et nom du projet choisi : visibles par le professeur. */
+    @Column(name = "campus", length = 60)
+    private String campus;
+
+    @Column(name = "niveau", length = 80)
+    private String niveau;
+
+    @Column(name = "groupe", length = 80)
+    private String groupe;
+
+    @Column(name = "project_title", length = 255)
+    private String projectTitle;
+
+    /** Nom et prénom du leader (copiés du compte au moment de la création du groupe). */
+    @Column(name = "leader_first_name", length = 100)
+    private String leaderFirstName;
+
+    @Column(name = "leader_last_name", length = 100)
+    private String leaderLastName;
+
     public ProjectTeam() {
     }
 
@@ -65,4 +85,20 @@ public class ProjectTeam {
     public void setLeaderId(UUID leaderId) { this.leaderId = leaderId; }
     public UUID getCreatedBy() { return createdBy; }
     public OffsetDateTime getCreatedAt() { return createdAt; }
+    public String getCampus() { return campus; }
+    public String getNiveau() { return niveau; }
+    public String getGroupe() { return groupe; }
+    public String getProjectTitle() { return projectTitle; }
+    public void setClassInfo(String campus, String niveau, String groupe) {
+        this.campus = campus;
+        this.niveau = niveau;
+        this.groupe = groupe;
+    }
+    public void setProjectTitle(String projectTitle) { this.projectTitle = projectTitle; }
+    public String getLeaderFirstName() { return leaderFirstName; }
+    public String getLeaderLastName() { return leaderLastName; }
+    public void setLeaderName(String firstName, String lastName) {
+        this.leaderFirstName = firstName;
+        this.leaderLastName = lastName;
+    }
 }

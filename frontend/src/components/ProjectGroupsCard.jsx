@@ -10,7 +10,12 @@ const EASE = [0.22, 1, 0.36, 1];
 
 const fullName = (p) => (p ? `${p.firstName || ''} ${p.lastName || ''}`.trim() : '');
 const initials = (p) => `${(p?.firstName || '?')[0] || ''}${(p?.lastName || '')[0] || ''}`.toUpperCase();
-const apiMessage = (err, fallback) => err?.userMessage || safeErrorMessage(err, fallback);
+const apiMessage = (err, fallback) => {
+  // les messages 409 du service étudiant sont déjà rédigés pour l'utilisateur (nom déjà pris, étudiant déjà dans un groupe…)
+  const detail = err?.response?.data?.message;
+  if (err?.response?.status === 409 && typeof detail === 'string' && detail.length < 220) return detail;
+  return err?.userMessage || safeErrorMessage(err, fallback);
+};
 
 // Carte « informations du projet » : liste des groupes du projet + formation de MON groupe.
 //  1) La carte n'apparaît que quand on scrolle jusqu'à elle (animation au scroll)
