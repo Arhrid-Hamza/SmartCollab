@@ -3,12 +3,16 @@ package com.smartcollab.prof.service;
 import com.smartcollab.prof.dto.ApplicationDecisionRequest;
 import com.smartcollab.prof.dto.ApplicationDto;
 import com.smartcollab.prof.dto.ApplicationRequest;
+import com.smartcollab.prof.dto.MilestoneProgressRequest;
+import com.smartcollab.prof.dto.ProjectDto;
+import com.smartcollab.prof.dto.MilestoneDto;
 import com.smartcollab.prof.model.ApplicationStatus;
 import com.smartcollab.prof.model.Project;
 import com.smartcollab.prof.model.ProjectApplication;
 import com.smartcollab.prof.model.ProjectStatus;
 import com.smartcollab.prof.repository.ProjectApplicationRepository;
 import com.smartcollab.prof.repository.ProjectRepository;
+import com.smartcollab.prof.repository.ProjectVisitRepository;
 import com.smartcollab.prof.security.AuthenticatedUser;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
@@ -26,31 +30,97 @@ import org.springframework.http.HttpEntity;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpMethod;
 import org.springframework.web.client.RestTemplate;
+import org.springframework.web.util.UriComponentsBuilder;
 
 @Service
 @Transactional
 public class ApplicationService {
     private final ProjectRepository projects;
     private final ProjectApplicationRepository applications;
+    private final ProjectVisitRepository projectVisits;
     private final RestTemplate restTemplate = new RestTemplate();
     private final String authServiceUrl;
+    private final String studentServiceUrl;
 
-    public ApplicationService(ProjectRepository projects, ProjectApplicationRepository applications,
-                              @Value("${services.auth-service.url:http://localhost:8081}") String authServiceUrl) {
+    public ApplicationService(ProjectRepository projects, ProjectApplicationRepository applications, ProjectVisitRepository projectVisits,
+                              @Value("${services.auth-service.url:http://localhost:8081}") String authServiceUrl,
+                              @Value("${services.student-service.url:http://localhost:8086}") String studentServiceUrl) {
         this.projects = projects;
         this.applications = applications;
+        this.projectVisits = projectVisits;
         this.authServiceUrl = authServiceUrl;
+        this.studentServiceUrl = studentServiceUrl;
     }
 
     @Transactional(readOnly = true)
     public List<ApplicationDto> forProject(UUID professorId, UUID projectId) {
         ownedProject(professorId, projectId);
-        return applications.findByProjectIdOrderBySubmittedAtAsc(projectId).stream().map(this::toDto).toList();
+        var visits = visitMap(projectId);
+        return applications.findByProjectIdOrderBySubmittedAtAsc(projectId).stream().map(application -> toDto(application, visits)).toList();
+    }
+
+    public void removeTeam(UUID professorId, UUID projectId, UUID applicationId, String token) {
+        Project project = ownedProject(professorId, projectId);
+        ProjectApplication application = applications.findByIdAndProjectProfessorId(applicationId, professorId)
+                .filter(item -> item.getProject().getId().equals(projectId))
+                .orElseThrow(() -> missing("Groupe introuvable."));
+        if (application.getTeamName() != null && !application.getTeamName().isBlank()) {
+            HttpHeaders headers = new HttpHeaders();
+            headers.setBearerAuth(token);
+            String uri = UriComponentsBuilder.fromHttpUrl(studentServiceUrl)
+                    .path("/api/v1/students/projects/{projectId}/teams")
+                    .queryParam("name", "{teamName}")
+                    .encode().buildAndExpand(projectId, application.getTeamName()).toUriString();
+            restTemplate.exchange(uri, HttpMethod.DELETE, new HttpEntity<>(headers), Void.class);
+        }
+        boolean wasApproved = application.getStatus() == ApplicationStatus.APPROVED;
+        applications.delete(application);
+        if (wasApproved && applications.countByProjectIdAndStatus(projectId, ApplicationStatus.APPROVED) == 0
+                && project.getStatus() == ProjectStatus.ASSIGNED) {
+            project.setStatus(ProjectStatus.PUBLISHED);
+            projects.save(project);
+        }
     }
 
     @Transactional(readOnly = true)
     public List<ApplicationDto> mine(UUID studentId) {
-        return applications.findByApplicantIdOrderBySubmittedAtDesc(studentId).stream().map(this::toDto).toList();
+        var mine = applications.findAll().stream()
+                .filter(application -> application.getApplicantId().equals(studentId) || application.getMemberIds().contains(studentId))
+                .sorted(java.util.Comparator.comparing(ProjectApplication::getSubmittedAt).reversed()).toList();
+        var projectIds = mine.stream().map(application -> application.getProject().getId()).distinct().toList();
+        var visits = projectIds.isEmpty() ? List.<com.smartcollab.prof.model.ProjectVisit>of() : projectVisits.findByProjectIdIn(projectIds);
+        var visitMaps = visits.stream().collect(java.util.stream.Collectors.groupingBy(com.smartcollab.prof.model.ProjectVisit::getProjectId,
+                java.util.stream.Collectors.toMap(com.smartcollab.prof.model.ProjectVisit::getStudentId, com.smartcollab.prof.model.ProjectVisit::getLastVisitedAt, (a, b) -> a)));
+        return mine.stream().map(application -> toDto(application, visitMaps.getOrDefault(application.getProject().getId(), Map.of()))).toList();
+    }
+
+    public ApplicationDto updateMilestone(UUID studentId, UUID applicationId, MilestoneProgressRequest request) {
+        ProjectApplication application = applications.findById(applicationId).orElseThrow(() -> missing("Candidature introuvable."));
+        if (!application.getMemberIds().contains(studentId)) throw missing("Candidature introuvable.");
+        if (application.getStatus() != ApplicationStatus.APPROVED) throw bad("L’avancement est disponible après approbation de la candidature.");
+        if (request == null || request.milestoneId() == null) throw bad("Jalon invalide.");
+        if (application.getProject().getMilestones().stream().noneMatch(m -> m.getId().equals(request.milestoneId()))) throw bad("Ce jalon n’existe plus dans le projet.");
+        String status = request.status() == null ? "" : request.status().trim().toUpperCase();
+        if (!List.of("NOT_STARTED", "IN_PROGRESS", "COMPLETED").contains(status)) throw bad("État de jalon invalide.");
+        var progress = application.getMilestoneProgress();
+        if ("NOT_STARTED".equals(status)) progress.remove(request.milestoneId());
+        else progress.put(request.milestoneId(), status);
+        application.setMilestoneProgress(progress);
+        ProjectApplication saved = applications.save(application);
+        refreshProjectStatus(application.getProject());
+        return toDto(saved);
+    }
+
+    private void refreshProjectStatus(Project project) {
+        if (project.getStatus() != ProjectStatus.ASSIGNED && project.getStatus() != ProjectStatus.COMPLETED) return;
+        var milestones = project.getMilestones();
+        if (milestones.isEmpty()) return;
+        var approved = applications.findByProjectIdOrderBySubmittedAtAsc(project.getId()).stream()
+                .filter(application -> application.getStatus() == ApplicationStatus.APPROVED).toList();
+        boolean complete = !approved.isEmpty() && approved.stream().allMatch(application -> milestones.stream()
+                .allMatch(milestone -> "COMPLETED".equals(application.getMilestoneProgress().get(milestone.getId()))));
+        project.setStatus(complete ? ProjectStatus.COMPLETED : ProjectStatus.ASSIGNED);
+        projects.save(project);
     }
 
     public ApplicationDto apply(AuthenticatedUser student, UUID projectId, ApplicationRequest request, String token) {
@@ -118,8 +188,27 @@ public class ApplicationService {
     }
 
     private ApplicationDto toDto(ProjectApplication a) {
+        return toDto(a, visitMap(a.getProject().getId()));
+    }
+
+    private Map<UUID, java.time.OffsetDateTime> visitMap(UUID projectId) {
+        return projectVisits.findByProjectId(projectId).stream().collect(java.util.stream.Collectors.toMap(
+                com.smartcollab.prof.model.ProjectVisit::getStudentId, com.smartcollab.prof.model.ProjectVisit::getLastVisitedAt, (a, b) -> a));
+    }
+
+    private ApplicationDto toDto(ProjectApplication a, Map<UUID, java.time.OffsetDateTime> visits) {
         return new ApplicationDto(a.getId(), a.getProject().getId(), a.getProject().getTitle(), a.getApplicantId(),
-                a.getApplicantName(), a.getApplicantEmail(), a.getTeamName(), a.getMemberIds(), a.getStatus(), a.getDecisionNote(), a.getSubmittedAt());
+                a.getApplicantName(), a.getApplicantEmail(), a.getTeamName(), a.getMemberIds(), a.getStatus(), a.getDecisionNote(), a.getSubmittedAt(),
+                projectDto(a.getProject()), a.getMilestoneProgress(),
+                a.getMemberIds().stream().filter(visits::containsKey).collect(java.util.stream.Collectors.toMap(id -> id, visits::get)));
+    }
+
+    private ProjectDto projectDto(Project p) {
+        return new ProjectDto(p.getId(), p.getTitle(), p.getDescription(), p.getProfessorId(), p.getStatus(),
+                p.getMinTeamSize(), p.getMaxTeamSize(), p.getAcademicYear(), p.getSubmissionDeadline(), p.getCreatedAt(), p.getUpdatedAt(),
+                p.getRequirements().stream().map(r -> new com.smartcollab.prof.dto.RequirementDto(r.getSkillId())).toList(),
+                p.getMilestones().stream().sorted(java.util.Comparator.comparingInt(com.smartcollab.prof.model.ProjectMilestone::getPosition))
+                        .map(m -> new MilestoneDto(m.getId(), m.getTitle(), m.getPosition())).toList(), p.getDescriptionPdfName());
     }
     private ResponseStatusException bad(String message) { return new ResponseStatusException(HttpStatus.BAD_REQUEST, message); }
     private ResponseStatusException missing(String message) { return new ResponseStatusException(HttpStatus.NOT_FOUND, message); }

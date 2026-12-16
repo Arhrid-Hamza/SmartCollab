@@ -9,4 +9,5 @@ import java.util.UUID;
 public interface ProjectTeamRepository extends JpaRepository<ProjectTeam, UUID> {
     List<ProjectTeam> findByProjectIdOrderByCreatedAtAsc(UUID projectId);
     boolean existsByProjectIdAndNameKey(UUID projectId, String nameKey);
+    java.util.Optional<ProjectTeam> findByProjectIdAndNameKey(UUID projectId, String nameKey);
 }

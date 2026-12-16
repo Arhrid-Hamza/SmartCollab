@@ -127,8 +127,7 @@ const ProjectDetail = ({ project, hue, skills, onOpenPdf }) => {
           <ul className="mp-paper__list">
             {shown.map((req) => (
               <li key={req.skillId}>
-                <b>{catalog.get(req.skillId)?.name || 'Compétence'}</b> · niv. {req.minimumLevel}
-                {req.mandatory && <span className="mp-paper__tag">obligatoire</span>}
+                <b>{catalog.get(req.skillId)?.name || 'Compétence'}</b>
               </li>
             ))}
             {requirements.length > shown.length && <li>+ {requirements.length - shown.length} autre{requirements.length - shown.length > 1 ? 's' : ''}</li>}
@@ -317,6 +316,7 @@ export const ModuleProjectsSection = ({ professorId, moduleName, hue = 152, sele
   // Ouverture d'un projet : on note la visite (la carte du professeur affiche la date de dernière visite)
   const choose = (project) => {
     if (moduleName) api.post('/students/me/visits', { professorId, module: moduleName }).catch(() => {});
+    api.post(`/projects/${project.id}/visit`).catch(() => {});
     onSelect?.(project);
   };
 

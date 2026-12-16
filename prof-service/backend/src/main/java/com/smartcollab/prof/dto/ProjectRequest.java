@@ -12,5 +12,6 @@ public record ProjectRequest(
         Integer maxTeamSize,
         String academicYear,
         LocalDateTime submissionDeadline,
-        List<RequirementRequest> requirements
+        List<RequirementRequest> requirements,
+        List<MilestoneRequest> milestones
 ) {}

@@ -8,9 +8,10 @@ export const Spinner = () => (
   </div>
 );
 
-export const ProtectedRoute = ({ children }) => {
+export const ProtectedRoute = ({ children, allowedRoles }) => {
   const { isAuthenticated, user, loading } = useAuth();
   if (loading) return <Spinner />;
   if (!isAuthenticated || !user) return <Navigate to="/login" replace />;
+  if (allowedRoles?.length && !allowedRoles.includes(user.role)) return <Navigate to="/" replace />;
   return children;
 };

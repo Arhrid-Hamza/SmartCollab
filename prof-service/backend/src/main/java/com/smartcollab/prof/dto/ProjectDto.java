@@ -20,5 +20,6 @@ public record ProjectDto(
         OffsetDateTime createdAt,
         OffsetDateTime updatedAt,
         List<RequirementDto> requirements,
+        List<MilestoneDto> milestones,
         String descriptionPdfName
 ) {}

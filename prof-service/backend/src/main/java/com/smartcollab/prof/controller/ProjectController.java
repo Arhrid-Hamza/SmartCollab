@@ -6,9 +6,12 @@ import com.smartcollab.prof.dto.StatusRequest;
 import com.smartcollab.prof.dto.ApplicationRequest;
 import com.smartcollab.prof.dto.ApplicationDecisionRequest;
 import com.smartcollab.prof.dto.ApplicationDto;
+import com.smartcollab.prof.dto.MilestoneProgressRequest;
+import com.smartcollab.prof.dto.ProjectVisitDto;
 import com.smartcollab.prof.service.ApplicationService;
 import com.smartcollab.prof.security.AuthenticatedUser;
 import com.smartcollab.prof.service.ProjectService;
+import com.smartcollab.prof.service.ProjectVisitService;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
@@ -31,10 +34,12 @@ public class ProjectController {
 
     private final ProjectService service;
     private final ApplicationService applications;
+    private final ProjectVisitService visits;
 
-    public ProjectController(ProjectService service, ApplicationService applications) {
+    public ProjectController(ProjectService service, ApplicationService applications, ProjectVisitService visits) {
         this.service = service;
         this.applications = applications;
+        this.visits = visits;
     }
 
     @PostMapping(consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
@@ -54,6 +59,12 @@ public class ProjectController {
     @GetMapping("/published")
     public List<ProjectDto> published() {
         return service.published();
+    }
+
+    @PostMapping("/{id}/visit")
+    @PreAuthorize("hasRole('STUDENT')")
+    public ProjectVisitDto recordVisit(@AuthenticationPrincipal AuthenticatedUser me, @PathVariable UUID id) {
+        return visits.record(me.userId(), id);
     }
 
     @PutMapping(value = "/{id}", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
@@ -94,6 +105,13 @@ public class ProjectController {
         return applications.mine(me.userId());
     }
 
+    @PatchMapping("/applications/{applicationId}/milestones")
+    @PreAuthorize("hasRole('STUDENT')")
+    public ApplicationDto updateMilestone(@AuthenticationPrincipal AuthenticatedUser me, @PathVariable UUID applicationId,
+            @RequestBody MilestoneProgressRequest request) {
+        return applications.updateMilestone(me.userId(), applicationId, request);
+    }
+
     @PostMapping("/{projectId}/applications")
     @PreAuthorize("hasRole('STUDENT')")
     public ResponseEntity<ApplicationDto> apply(@AuthenticationPrincipal AuthenticatedUser me, Authentication authentication,
@@ -105,6 +123,21 @@ public class ProjectController {
     @PreAuthorize("hasRole('PROFESSOR')")
     public List<ApplicationDto> projectApplications(@AuthenticationPrincipal AuthenticatedUser me, @PathVariable UUID projectId) {
         return applications.forProject(me.userId(), projectId);
+    }
+
+    @GetMapping("/{id}/ownership")
+    @PreAuthorize("hasRole('PROFESSOR')")
+    public ResponseEntity<Void> verifyProjectOwnership(@AuthenticationPrincipal AuthenticatedUser me, @PathVariable UUID id) {
+        service.assertOwned(me.userId(), id);
+        return ResponseEntity.noContent().build();
+    }
+
+    @DeleteMapping("/{projectId}/applications/{applicationId}")
+    @PreAuthorize("hasRole('PROFESSOR')")
+    public ResponseEntity<Void> removeTeam(@AuthenticationPrincipal AuthenticatedUser me, Authentication authentication,
+            @PathVariable UUID projectId, @PathVariable UUID applicationId) {
+        applications.removeTeam(me.userId(), projectId, applicationId, (String) authentication.getCredentials());
+        return ResponseEntity.noContent().build();
     }
 
     @PatchMapping("/applications/{applicationId}/decision")

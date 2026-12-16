@@ -11,6 +11,12 @@ import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.http.HttpEntity;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.HttpMethod;
+import org.springframework.web.client.RestTemplate;
+import org.springframework.web.client.RestClientResponseException;
 
 import java.util.*;
 import java.util.stream.Collectors;
@@ -26,10 +32,14 @@ public class ProjectTeamService {
 
     private final ProjectTeamRepository teams;
     private final ProjectTeamMemberRepository members;
+    private final String professorServiceUrl;
+    private final RestTemplate restTemplate = new RestTemplate();
 
-    public ProjectTeamService(ProjectTeamRepository teams, ProjectTeamMemberRepository members) {
+    public ProjectTeamService(ProjectTeamRepository teams, ProjectTeamMemberRepository members,
+                              @Value("${services.prof-service.url:http://localhost:8087}") String professorServiceUrl) {
         this.teams = teams;
         this.members = members;
+        this.professorServiceUrl = professorServiceUrl;
     }
 
     @Transactional(readOnly = true)
@@ -96,6 +106,24 @@ public class ProjectTeamService {
         }
         members.deleteByTeamId(teamId);
         teams.delete(team);
+    }
+
+    /** Professor removal is allowed only after prof-service confirms ownership using the same JWT. */
+    @Transactional
+    public void deleteByProfessor(UUID projectId, String teamName, UUID professorId, String token) {
+        HttpHeaders headers = new HttpHeaders();
+        headers.setBearerAuth(token);
+        try {
+            restTemplate.exchange(professorServiceUrl + "/api/v1/projects/{projectId}/ownership", HttpMethod.GET,
+                    new HttpEntity<>(headers), Void.class, projectId);
+        } catch (RestClientResponseException ex) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Vous ne pouvez pas modifier ce projet.");
+        }
+        String key = teamName == null ? "" : teamName.trim().replaceAll("\\s+", " ").toLowerCase(Locale.ROOT);
+        teams.findByProjectIdAndNameKey(projectId, key).ifPresent(team -> {
+            members.deleteByTeamId(team.getId());
+            teams.delete(team);
+        });
     }
 
     /** Étudiant supprimé : on le retire de ses groupes (groupe vide supprimé, nouveau leader désigné si besoin). */

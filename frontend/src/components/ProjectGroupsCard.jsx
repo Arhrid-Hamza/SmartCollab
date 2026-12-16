@@ -4,12 +4,13 @@ import { ArrowLeft, Check, Crown, Loader2, Trash2, UserPlus, Users, X } from 'lu
 import api from '../api/client';
 import FoldSend from './FoldSend';
 import { useAuth } from '../context/AuthContext';
+import { safeErrorMessage } from '../lib/safeErrorMessage';
 
 const EASE = [0.22, 1, 0.36, 1];
 
 const fullName = (p) => (p ? `${p.firstName || ''} ${p.lastName || ''}`.trim() : '');
 const initials = (p) => `${(p?.firstName || '?')[0] || ''}${(p?.lastName || '')[0] || ''}`.toUpperCase();
-const apiMessage = (err, fallback) => err?.response?.data?.message || err?.userMessage || fallback;
+const apiMessage = (err, fallback) => err?.userMessage || safeErrorMessage(err, fallback);
 
 // Carte « informations du projet » : liste des groupes du projet + formation de MON groupe.
 //  1) La carte n'apparaît que quand on scrolle jusqu'à elle (animation au scroll)

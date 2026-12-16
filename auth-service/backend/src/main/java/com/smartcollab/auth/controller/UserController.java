@@ -1,10 +1,12 @@
 package com.smartcollab.auth.controller;
 
 import com.smartcollab.auth.dto.ClassmateDto;
+import com.smartcollab.auth.dto.CampusStudentDto;
 import com.smartcollab.auth.dto.StudentProfessorDto;
 import com.smartcollab.auth.dto.StudentOptionDto;
 import com.smartcollab.auth.dto.UserDto;
 import com.smartcollab.auth.model.Role;
+import com.smartcollab.auth.model.Campus;
 import com.smartcollab.auth.model.User;
 import com.smartcollab.auth.repository.UserRepository;
 import com.smartcollab.auth.service.AuthService;
@@ -81,9 +83,27 @@ public class UserController {
 
     @GetMapping("/students")
     @PreAuthorize("hasAnyRole('PROFESSOR', 'ADMIN', 'STUDENT')")
-    public List<StudentOptionDto> getStudents() {
+    public List<StudentOptionDto> getStudents(@AuthenticationPrincipal User currentUser) {
+        Campus campus = currentUser.getCampus();
         return userRepository.findByRole(Role.STUDENT).stream()
+                .filter(student -> currentUser.getRole() == Role.ADMIN || campus == Campus.ALL || student.getCampus() == campus)
                 .map(student -> new StudentOptionDto(student.getId(), student.getFirstName(), student.getLastName(), student.getStudentIdentifier()))
+                .toList();
+    }
+
+    /** Students visible to a professor are restricted to the professor's campus. */
+    @GetMapping("/students/campus")
+    @PreAuthorize("hasRole('PROFESSOR')")
+    public List<CampusStudentDto> getCampusStudents(@AuthenticationPrincipal User professor) {
+        Campus campus = professor.getCampus();
+        if (campus == null || campus == Campus.ALL) return List.of();
+        return userRepository.findByRole(Role.STUDENT).stream()
+                .filter(student -> student.getCampus() == campus)
+                .sorted(java.util.Comparator.comparing((User student) -> student.getLastName().toLowerCase())
+                        .thenComparing(student -> student.getFirstName().toLowerCase()))
+                .map(student -> new CampusStudentDto(student.getId(), student.getFirstName(), student.getLastName(),
+                        student.getEmail(), student.getStudentIdentifier(), student.getFiliere(), student.getNiveau(),
+                        student.getGroupe(), student.getAvatarUrl()))
                 .toList();
     }
 

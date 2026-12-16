@@ -1,6 +1,8 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { BookOpen, FileText, FlaskConical, FolderKanban, Plus, Trash2, UploadCloud } from 'lucide-react';
 import api from '../api/client';
+import { confirmAction, showToast } from '../lib/alerts';
+import { safeErrorMessage } from '../lib/safeErrorMessage';
 
 const TYPES = [
   { value: 'COURS', label: 'Cours', Icon: BookOpen },
@@ -42,13 +44,16 @@ export const ModuleContentPanel = () => {
       if (pdf) data.append('pdf', pdf);
       await api.post('/modules', data, { headers: { 'Content-Type': 'multipart/form-data' } });
       setForm((f) => ({ ...blank, moduleName: f.moduleName })); setPdf(null);
+      showToast('Ressource ajoutée au module.');
       await load(form.moduleName);
-    } catch (e) { setError(e.response?.data?.message || 'Échec de l’enregistrement.'); }
+    } catch (e) { const message = safeErrorMessage(e, 'Échec de l’enregistrement.'); setError(message); showToast(message, 'error'); }
     finally { setBusy(false); }
   };
   const remove = async (item) => {
-    if (!window.confirm(`Supprimer « ${item.title} » ?`)) return;
-    await api.delete(`/modules/materials/${item.id}`); await load(form.moduleName);
+    const confirmed = await confirmAction({ title: 'Supprimer cette ressource ?', text: `« ${item.title} » ne sera plus visible par les étudiants.`, confirmText: 'Supprimer', danger: true });
+    if (!confirmed) return;
+    try { await api.delete(`/modules/materials/${item.id}`); showToast('Ressource supprimée.'); await load(form.moduleName); }
+    catch (e) { const message = safeErrorMessage(e, 'Impossible de supprimer cette ressource.'); setError(message); showToast(message, 'error'); }
   };
   const openPdf = async (item) => {
     const { data } = await api.get(`/modules/materials/${item.id}/pdf`, { responseType: 'blob' });

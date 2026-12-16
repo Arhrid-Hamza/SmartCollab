@@ -217,7 +217,7 @@ export const Navbar = ({ onBack, onHome, moduleNav, hideSearch = false, search =
   }
 
   return (
-    <EmsiBar>
+    <EmsiBar showSocials={false}>
       {user && (
         <div className="flex items-center space-x-3">
           <div className="flex items-center space-x-3 bg-white/10 border border-white/20 rounded-full pl-4 pr-2 py-1.5 text-white">

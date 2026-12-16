@@ -38,6 +38,9 @@ public class ProjectApplication {
     @Column(name = "member_ids", nullable = false, columnDefinition = "TEXT")
     private String memberIds;
 
+    @Column(name = "milestone_progress", columnDefinition = "TEXT")
+    private String milestoneProgress;
+
     @Enumerated(EnumType.STRING)
     @Column(nullable = false, length = 20)
     private ApplicationStatus status = ApplicationStatus.PENDING;
@@ -72,6 +75,19 @@ public class ProjectApplication {
         return java.util.Arrays.stream(memberIds.split(",")).map(UUID::fromString).toList();
     }
     public void setMemberIds(List<UUID> memberIds) { this.memberIds = String.join(",", memberIds.stream().map(UUID::toString).toList()); }
+    public java.util.Map<UUID, String> getMilestoneProgress() {
+        java.util.Map<UUID, String> progress = new java.util.LinkedHashMap<>();
+        if (milestoneProgress == null || milestoneProgress.isBlank()) return progress;
+        for (String item : milestoneProgress.split(",")) {
+            String[] pair = item.split(":", 2);
+            if (pair.length == 2) try { progress.put(UUID.fromString(pair[0]), pair[1]); } catch (IllegalArgumentException ignored) { }
+        }
+        return progress;
+    }
+    public void setMilestoneProgress(java.util.Map<UUID, String> progress) {
+        this.milestoneProgress = progress == null ? "" : progress.entrySet().stream()
+                .map(entry -> entry.getKey() + ":" + entry.getValue()).collect(java.util.stream.Collectors.joining(","));
+    }
     public ApplicationStatus getStatus() { return status; }
     public void setStatus(ApplicationStatus status) { this.status = status; }
     public String getDecisionNote() { return decisionNote; }

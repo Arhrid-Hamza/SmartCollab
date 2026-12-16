@@ -47,7 +47,7 @@ export function App() {
           <Route
             path="/modules/:professorId"
             element={
-              <ProtectedRoute>
+              <ProtectedRoute allowedRoles={['STUDENT']}>
                 <ModulePage />
               </ProtectedRoute>
             }

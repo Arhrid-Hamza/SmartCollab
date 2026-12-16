@@ -60,6 +60,10 @@ public class Project {
     private List<ProjectRequirement> requirements = new ArrayList<>();
 
     @OneToMany(mappedBy = "project", cascade = CascadeType.ALL, orphanRemoval = true)
+    @OrderBy("position ASC")
+    private List<ProjectMilestone> milestones = new ArrayList<>();
+
+    @OneToMany(mappedBy = "project", cascade = CascadeType.ALL, orphanRemoval = true)
     private List<ProjectApplication> applications = new ArrayList<>();
 
     @Column(name = "created_at", nullable = false, updatable = false)
@@ -102,8 +106,37 @@ public class Project {
     public void setSubmissionDeadline(LocalDateTime submissionDeadline) { this.submissionDeadline = submissionDeadline; }
     public List<ProjectRequirement> getRequirements() { return requirements; }
     public void replaceRequirements(List<ProjectRequirement> next) {
+        java.util.Map<UUID, ProjectRequirement> existing = new java.util.HashMap<>();
+        requirements.forEach(requirement -> existing.put(requirement.getSkillId(), requirement));
+        List<ProjectRequirement> replacement = new ArrayList<>();
+        if (next != null) for (ProjectRequirement incoming : next) {
+            ProjectRequirement requirement = existing.get(incoming.getSkillId());
+            if (requirement == null) requirement = incoming;
+            else {
+                requirement.setMinimumLevel(incoming.getMinimumLevel());
+                requirement.setWeight(incoming.getWeight());
+                requirement.setMandatory(incoming.isMandatory());
+            }
+            requirement.setProject(this);
+            replacement.add(requirement);
+        }
         requirements.clear();
-        if (next != null) next.forEach(requirement -> { requirement.setProject(this); requirements.add(requirement); });
+        requirements.addAll(replacement);
+    }
+    public List<ProjectMilestone> getMilestones() { return milestones; }
+    public void replaceMilestones(List<ProjectMilestone> next) {
+        java.util.Map<UUID, ProjectMilestone> existing = new java.util.HashMap<>();
+        milestones.forEach(milestone -> existing.put(milestone.getId(), milestone));
+        List<ProjectMilestone> replacement = new ArrayList<>();
+        if (next != null) for (ProjectMilestone incoming : next) {
+            ProjectMilestone milestone = existing.get(incoming.getId());
+            if (milestone == null) milestone = incoming;
+            else { milestone.setTitle(incoming.getTitle()); milestone.setPosition(incoming.getPosition()); }
+            milestone.setProject(this);
+            replacement.add(milestone);
+        }
+        milestones.clear();
+        milestones.addAll(replacement);
     }
     public OffsetDateTime getCreatedAt() { return createdAt; }
     public OffsetDateTime getUpdatedAt() { return updatedAt; }

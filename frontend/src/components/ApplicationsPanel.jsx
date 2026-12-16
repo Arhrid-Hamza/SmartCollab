@@ -1,6 +1,8 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { AlertTriangle, Check, ClipboardList, Download, FileText, LayoutGrid, List, LoaderCircle, RefreshCw, Search, ShieldAlert, UserRound, Users, X } from 'lucide-react';
+import { Check, ClipboardList, Download, FileText, LayoutGrid, List, LoaderCircle, RefreshCw, Search, UserRound, Users, X } from 'lucide-react';
 import api from '../api/client';
+import { askText, confirmAction, showToast } from '../lib/alerts';
+import { safeErrorMessage } from '../lib/safeErrorMessage';
 
 const STATUS = {
   PENDING: { label: 'À examiner', tone: 'bg-amber-50 text-amber-800 border-amber-200' },
@@ -17,13 +19,10 @@ function evaluate(project, members) {
   }));
   const breakdown = requirements.map((requirement) => {
     const level = levels.get(requirement.skillId) || 0;
-    const ratio = Math.min(1, level / requirement.minimumLevel);
-    return { ...requirement, level, ratio };
+    return { ...requirement, level, matched: level > 0 };
   });
-  const weightTotal = breakdown.reduce((sum, item) => sum + Number(item.weight), 0);
-  const score = weightTotal ? Math.round(breakdown.reduce((sum, item) => sum + item.ratio * Number(item.weight), 0) / weightTotal * 100) : 0;
-  const missing = breakdown.filter((item) => item.mandatory && item.level < item.minimumLevel);
-  return { score, blocked: missing.length > 0, missing, breakdown };
+  const score = Math.round(breakdown.filter((item) => item.matched).length / breakdown.length * 100);
+  return { score, blocked: false, missing: [], breakdown };
 }
 
 export const ApplicationsPanel = ({ projects, onDecision, onStatsChange }) => {
@@ -65,7 +64,7 @@ export const ApplicationsPanel = ({ projects, onDecision, onStatsChange }) => {
       setRows(enriched);
       onStatsChange?.({ total: enriched.length, pending: enriched.filter(({ application }) => application.status === 'PENDING').length });
     } catch (err) {
-      setError(err.response?.data?.message || 'Impossible de charger les candidatures.');
+      setError(safeErrorMessage(err, 'Impossible de charger les candidatures. Réessayez dans quelques instants.'));
     } finally { setLoading(false); setRefreshing(false); }
   };
 
@@ -79,21 +78,29 @@ export const ApplicationsPanel = ({ projects, onDecision, onStatsChange }) => {
   }), [rows, statusFilter, search]);
 
   const decide = async (row, status) => {
-    const note = status === 'REJECTED' ? window.prompt('Ajoutez un retour pour le candidat (facultatif) :', '') : '';
-    if (note === null) return;
+    let note = '';
+    if (status === 'REJECTED') {
+      const answer = await askText({ title: 'Refuser la candidature ?', text: 'Vous pouvez ajouter un retour à transmettre au candidat.', placeholder: 'Motif ou conseil (facultatif)', confirmText: 'Refuser' });
+      if (!answer.confirmed) return;
+      note = answer.value;
+    } else {
+      const confirmed = await confirmAction({ title: 'Approuver cette équipe ?', text: `La candidature pour « ${row.project.title} » sera acceptée.`, confirmText: 'Approuver' });
+      if (!confirmed) return;
+    }
     setDecisionId(row.application.id);
     setError('');
     try {
       await api.patch(`/projects/applications/${row.application.id}/decision`, { status, note });
       await load(true);
+      showToast(status === 'APPROVED' ? 'Candidature approuvée.' : 'Candidature refusée.');
       onDecision?.();
-    } catch (err) { setError(err.response?.data?.message || 'La décision n’a pas pu être enregistrée.'); }
+    } catch (err) { const message = safeErrorMessage(err, 'La décision n’a pas pu être enregistrée.'); setError(message); showToast(message, 'error'); }
     finally { setDecisionId(''); }
   };
 
   const exportCsv = () => {
     const escape = (value) => `"${String(value ?? '').replaceAll('"', '""')}"`;
-    const lines = [['Projet','Candidat','Email','Équipe','Membres','Score','Veto','Statut','Date de candidature'], ...visible.map(({ application, project, members, match }) => [project.title, application.applicantName, application.applicantEmail, application.teamName || '', members.map((m) => `${m.profile?.firstName || ''} ${m.profile?.lastName || ''}`.trim() || m.id).join(' / '), `${match.score}%`, match.blocked ? 'Oui' : 'Non', STATUS[application.status]?.label || application.status, new Date(application.submittedAt).toLocaleDateString('fr-FR')])];
+    const lines = [['Projet','Candidat','Email','Équipe','Membres','Compétences correspondantes','Statut','Date de candidature'], ...visible.map(({ application, project, members, match }) => [project.title, application.applicantName, application.applicantEmail, application.teamName || '', members.map((m) => `${m.profile?.firstName || ''} ${m.profile?.lastName || ''}`.trim() || m.id).join(' / '), `${match.score}%`, STATUS[application.status]?.label || application.status, new Date(application.submittedAt).toLocaleDateString('fr-FR')])];
     const blob = new Blob([`\ufeff${lines.map((line) => line.map(escape).join(';')).join('\r\n')}`], { type: 'text/csv;charset=utf-8' });
     const url = URL.createObjectURL(blob); const link = document.createElement('a'); link.href = url; link.download = 'candidatures-professeur.csv'; link.click(); URL.revokeObjectURL(url);
   };
@@ -124,9 +131,8 @@ const ClipboardEmpty = () => <span className="mx-auto grid h-12 w-12 place-items
 
 function ApplicationCard({ row, statusChip, expanded, onExpand, onDecide, busy }) {
   const { application, project, members, match } = row;
-  return <article className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:p-5"><div className="flex flex-wrap items-start justify-between gap-3"><button type="button" onClick={onExpand} className="flex min-w-0 flex-1 items-start gap-3 text-left"><span className={`grid h-10 w-10 shrink-0 place-items-center rounded-xl ${match.blocked ? 'bg-red-50 text-red-700' : 'bg-emerald-50 text-emerald-700'}`}>{members.length > 1 ? <Users className="h-5 w-5" /> : <UserRound className="h-5 w-5" />}</span><span className="min-w-0"><span className="block truncate text-sm font-bold text-slate-900">{application.teamName || application.applicantName}</span><span className="mt-0.5 block truncate text-xs text-slate-500">{members.length > 1 ? `${members.length} membres` : application.applicantEmail} · {project.title}</span></span></button><div className="flex items-center gap-2">{statusChip(application.status)}<span className={`rounded-lg px-2.5 py-1 text-xs font-bold ${match.blocked ? 'bg-red-50 text-red-700' : match.score >= 85 ? 'bg-emerald-50 text-emerald-800' : match.score >= 70 ? 'bg-blue-50 text-blue-800' : match.score >= 50 ? 'bg-amber-50 text-amber-800' : 'bg-slate-100 text-slate-700'}`}>{match.score}%</span></div></div>
-    {match.blocked && <div className="mt-3 flex items-start gap-2 rounded-xl border border-red-200 bg-red-50 p-3 text-xs text-red-800"><ShieldAlert className="mt-0.5 h-4 w-4 shrink-0" /><span>Bloqué par critère obligatoire : {match.missing.map((item) => `niveau ${item.minimumLevel} requis (niveau ${item.level})`).join(' · ')}</span></div>}
-    <div className="mt-3 flex flex-wrap items-center justify-between gap-3"><div className="flex flex-wrap gap-1.5">{match.breakdown.slice(0,5).map((item) => <span key={item.skillId} className={`rounded-full px-2 py-1 text-[10px] font-medium ${item.level >= item.minimumLevel ? 'bg-emerald-50 text-emerald-800' : item.mandatory ? 'bg-red-50 text-red-700' : 'bg-amber-50 text-amber-800'}`}>Niv. {item.level}/{item.minimumLevel}{item.mandatory ? ' · veto' : ''}</span>)}</div><div className="flex items-center gap-2">{application.status === 'PENDING' && <><button type="button" disabled={busy} onClick={() => onDecide(row, 'REJECTED')} className="inline-flex items-center gap-1 rounded-lg border border-slate-200 px-3 py-1.5 text-xs font-semibold text-slate-600 hover:bg-slate-50 disabled:opacity-50"><X className="h-3.5 w-3.5" /> Refuser</button><button type="button" disabled={busy || match.blocked} title={match.blocked ? 'Une compétence obligatoire est manquante' : 'Valider la candidature'} onClick={() => onDecide(row, 'APPROVED')} className="inline-flex items-center gap-1 rounded-lg bg-emerald-700 px-3 py-1.5 text-xs font-semibold text-white hover:bg-emerald-800 disabled:cursor-not-allowed disabled:opacity-45"><Check className="h-3.5 w-3.5" /> {busy ? 'Enregistrement…' : 'Approuver'}</button></>}</div></div>
-    {expanded && <div className="mt-4 grid gap-4 border-t border-slate-100 pt-4 md:grid-cols-[1.1fr_1fr]"><div><h4 className="text-xs font-bold uppercase tracking-wide text-slate-500">Candidat{members.length > 1 ? 's' : ''}</h4><ul className="mt-2 space-y-2">{members.map((member) => <li key={member.id} className="rounded-lg bg-slate-50 px-3 py-2 text-xs"><div className="flex items-center justify-between gap-2"><span className="font-semibold text-slate-800">{member.profile ? `${member.profile.firstName} ${member.profile.lastName}` : member.id}</span><span className="text-slate-500">{member.profile?.studentIdentifier || member.profile?.email || ''}</span></div>{member.profile?.bio && <p className="mt-1.5 leading-5 text-slate-600">{member.profile.bio}</p>}<div className="mt-2 flex flex-wrap gap-1">{(member.skills || []).map((skill) => <span key={skill.skillId} className="rounded-full bg-white px-2 py-1 text-[10px] text-slate-600">{row.skillNames?.[skill.skillId] || skill.skillName} · {skill.proficiencyLevel}/5</span>)}</div></li>)}</ul>{application.decisionNote && <p className="mt-3 rounded-lg bg-slate-50 p-3 text-xs text-slate-600">Retour : {application.decisionNote}</p>}</div><div><h4 className="text-xs font-bold uppercase tracking-wide text-slate-500">Détail du matching</h4><p className="mt-1 text-[11px] text-slate-400">Pour chaque compétence, le meilleur niveau du groupe est retenu.</p><ul className="mt-2 space-y-1.5">{match.breakdown.map((item) => <li key={item.skillId} className="flex items-center justify-between gap-2 text-xs"><span className="text-slate-700">{row.skillNames?.[item.skillId] || 'Compétence'}</span><span className={item.level >= item.minimumLevel ? 'font-semibold text-emerald-700' : item.mandatory ? 'font-semibold text-red-700' : 'font-semibold text-amber-700'}>{item.level} / {item.minimumLevel} · poids {Number(item.weight).toFixed(2)}</span></li>)}</ul><p className="mt-3 text-[11px] text-slate-400">Soumise le {new Date(application.submittedAt).toLocaleString('fr-FR')}</p></div></div>}
+  return <article className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:p-5"><div className="flex flex-wrap items-start justify-between gap-3"><button type="button" onClick={onExpand} className="flex min-w-0 flex-1 items-start gap-3 text-left"><span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-emerald-50 text-emerald-700">{members.length > 1 ? <Users className="h-5 w-5" /> : <UserRound className="h-5 w-5" />}</span><span className="min-w-0"><span className="block truncate text-sm font-bold text-slate-900">{application.teamName || application.applicantName}</span><span className="mt-0.5 block truncate text-xs text-slate-500">{members.length > 1 ? `${members.length} membres` : application.applicantEmail} · {project.title}</span></span></button><div className="flex items-center gap-2">{statusChip(application.status)}<span className={`rounded-lg px-2.5 py-1 text-xs font-bold ${match.score >= 85 ? 'bg-emerald-50 text-emerald-800' : match.score >= 70 ? 'bg-blue-50 text-blue-800' : match.score >= 50 ? 'bg-amber-50 text-amber-800' : 'bg-slate-100 text-slate-700'}`}>{match.score}% compétences</span></div></div>
+    <div className="mt-3 flex flex-wrap items-center justify-between gap-3"><div className="flex flex-wrap gap-1.5">{match.breakdown.slice(0,5).map((item) => <span key={item.skillId} className={`rounded-full px-2 py-1 text-[10px] font-medium ${item.matched ? 'bg-emerald-50 text-emerald-800' : 'bg-slate-100 text-slate-500'}`}>{row.skillNames?.[item.skillId] || 'Compétence'}{item.matched ? ' · correspond' : ''}</span>)}</div><div className="flex items-center gap-2">{application.status === 'PENDING' && <><button type="button" disabled={busy} onClick={() => onDecide(row, 'REJECTED')} className="inline-flex items-center gap-1 rounded-lg border border-slate-200 px-3 py-1.5 text-xs font-semibold text-slate-600 hover:bg-slate-50 disabled:opacity-50"><X className="h-3.5 w-3.5" /> Refuser</button><button type="button" disabled={busy} title="Valider la candidature" onClick={() => onDecide(row, 'APPROVED')} className="inline-flex items-center gap-1 rounded-lg bg-emerald-700 px-3 py-1.5 text-xs font-semibold text-white hover:bg-emerald-800 disabled:cursor-not-allowed disabled:opacity-45"><Check className="h-3.5 w-3.5" /> {busy ? 'Enregistrement…' : 'Approuver'}</button></>}</div></div>
+    {expanded && <div className="mt-4 grid gap-4 border-t border-slate-100 pt-4 md:grid-cols-[1.1fr_1fr]"><div><h4 className="text-xs font-bold uppercase tracking-wide text-slate-500">Candidat{members.length > 1 ? 's' : ''}</h4><ul className="mt-2 space-y-2">{members.map((member) => <li key={member.id} className="rounded-lg bg-slate-50 px-3 py-2 text-xs"><div className="flex items-center justify-between gap-2"><span className="font-semibold text-slate-800">{member.profile ? `${member.profile.firstName} ${member.profile.lastName}` : member.id}</span><span className="text-slate-500">{member.profile?.studentIdentifier || member.profile?.email || ''}</span></div>{member.profile?.bio && <p className="mt-1.5 leading-5 text-slate-600">{member.profile.bio}</p>}<div className="mt-2 flex flex-wrap gap-1">{(member.skills || []).map((skill) => <span key={skill.skillId} className="rounded-full bg-white px-2 py-1 text-[10px] text-slate-600">{row.skillNames?.[skill.skillId] || skill.skillName} · {skill.proficiencyLevel}/5</span>)}</div></li>)}</ul>{application.decisionNote && <p className="mt-3 rounded-lg bg-slate-50 p-3 text-xs text-slate-600">Retour : {application.decisionNote}</p>}</div><div><h4 className="text-xs font-bold uppercase tracking-wide text-slate-500">Compétences du projet</h4><p className="mt-1 text-[11px] text-slate-400">Les compétences détenues par l’équipe sont mises en évidence.</p><ul className="mt-2 space-y-1.5">{match.breakdown.map((item) => <li key={item.skillId} className="flex items-center justify-between gap-2 text-xs"><span className="text-slate-700">{row.skillNames?.[item.skillId] || 'Compétence'}</span><span className={item.matched ? 'font-semibold text-emerald-700' : 'text-slate-400'}>{item.matched ? 'Présente dans l’équipe' : 'À développer'}</span></li>)}</ul><p className="mt-3 text-[11px] text-slate-400">Soumise le {new Date(application.submittedAt).toLocaleString('fr-FR')}</p></div></div>}
   </article>;
 }

@@ -1,15 +1,17 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { FolderKanban, Plus, Pencil, Trash2, X, ShieldAlert, Code2, Search, ListFilter, RotateCcw, UploadCloud } from 'lucide-react';
+import { FolderKanban, Plus, Pencil, Trash2, X, Code2, Search, ListFilter, RotateCcw, UploadCloud, ListChecks, Activity } from 'lucide-react';
 import api from '../api/client';
+import { confirmAction, showToast } from '../lib/alerts';
+import { safeErrorMessage } from '../lib/safeErrorMessage';
 
 const STATUSES = ['DRAFT', 'PUBLISHED', 'ASSIGNED', 'COMPLETED', 'ARCHIVED'];
 const STATUS_LABEL = { DRAFT: 'Brouillon', PUBLISHED: 'Publié', ASSIGNED: 'Attribué', COMPLETED: 'Terminé', ARCHIVED: 'Archivé' };
 const STATUS_STYLE = {
   DRAFT: 'bg-slate-100 text-slate-700 border-slate-200',
   PUBLISHED: 'bg-emerald-50 text-emerald-700 border-emerald-200',
-  ASSIGNED: 'bg-indigo-50 text-indigo-700 border-indigo-200',
-  COMPLETED: 'bg-blue-50 text-blue-700 border-blue-200',
-  ARCHIVED: 'bg-amber-50 text-amber-700 border-amber-200',
+  ASSIGNED: 'bg-amber-50 text-amber-800 border-amber-200',
+  COMPLETED: 'bg-green-100 text-green-800 border-green-200',
+  ARCHIVED: 'bg-slate-100 text-slate-500 border-slate-200',
 };
 
 const currentYear = () => {
@@ -17,12 +19,12 @@ const currentYear = () => {
   return `${y}-${y + 1}`;
 };
 const EMPTY = { title: '', description: '', status: 'DRAFT', minTeamSize: 1, maxTeamSize: 3, academicYear: currentYear(), submissionDeadline: '' };
-const EMPTY_REQUIREMENT = { skillId: '', minimumLevel: 3, weight: '1.00', mandatory: false };
+const EMPTY_REQUIREMENT = { skillId: '' };
 
-const errorText = (err) => err.response?.data?.message || 'Le service professeur est injoignable.';
+const errorText = (err) => safeErrorMessage(err, 'Impossible de communiquer avec le service professeur. Réessayez dans quelques instants.');
 
 // Projets du professeur connecté (prof-service, base prof_db, via la gateway)
-export const ProjectsPanel = ({ onProjectsChange, compact = false }) => {
+export const ProjectsPanel = ({ onProjectsChange, onTrack, compact = false }) => {
   const [projects, setProjects] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
@@ -55,7 +57,7 @@ export const ProjectsPanel = ({ onProjectsChange, compact = false }) => {
   const openNew = () => {
     setError('');
     setDescriptionPdf(null);
-    setForm({ ...EMPTY, requirements: [{ ...EMPTY_REQUIREMENT }] });
+    setForm({ ...EMPTY, requirements: [{ ...EMPTY_REQUIREMENT }], milestones: [] });
   };
   const openEdit = (p) => {
     setError('');
@@ -70,7 +72,8 @@ export const ProjectsPanel = ({ onProjectsChange, compact = false }) => {
       academicYear: p.academicYear || '',
       descriptionPdfName: p.descriptionPdfName || '',
       submissionDeadline: p.submissionDeadline ? p.submissionDeadline.slice(0, 16) : '',
-      requirements: (p.requirements || []).map((requirement) => ({ ...requirement, skillId: requirement.skillId || '', weight: String(requirement.weight), mandatory: requirement.mandatory ?? false })),
+      requirements: (p.requirements || []).map((requirement) => ({ skillId: requirement.skillId || '' })),
+      milestones: (p.milestones || []).map((milestone) => ({ ...milestone })),
     });
   };
   const set = (key) => (e) => setForm((f) => ({ ...f, [key]: e.target.value }));
@@ -81,9 +84,6 @@ export const ProjectsPanel = ({ onProjectsChange, compact = false }) => {
     setError('');
     const requirements = (form.requirements || []).filter((requirement) => requirement.skillId).map((requirement) => ({
       skillId: requirement.skillId,
-      minimumLevel: Number(requirement.minimumLevel),
-      weight: Number(requirement.weight),
-      mandatory: Boolean(requirement.mandatory),
     }));
     if (!requirements.length) {
       setError('Ajoutez au moins une compétence requise au projet.');
@@ -99,6 +99,7 @@ export const ProjectsPanel = ({ onProjectsChange, compact = false }) => {
       academicYear: form.academicYear,
       submissionDeadline: form.submissionDeadline || null,
       requirements,
+      milestones: (form.milestones || []).map((milestone) => ({ id: milestone.id, title: milestone.title })),
     };
     try {
       const payload = new FormData();
@@ -108,9 +109,11 @@ export const ProjectsPanel = ({ onProjectsChange, compact = false }) => {
       if (form.id) await api.put(`/projects/${form.id}`, payload, uploadConfig);
       else await api.post('/projects', payload, uploadConfig);
       setForm(null);
+      showToast(form.id ? 'Projet mis à jour.' : 'Projet créé.');
       await load();
     } catch (err) {
       setError(errorText(err));
+      showToast(errorText(err), 'error');
     } finally {
       setSaving(false);
     }
@@ -120,20 +123,30 @@ export const ProjectsPanel = ({ onProjectsChange, compact = false }) => {
     setError('');
     try {
       await api.patch(`/projects/${p.id}/status`, { status });
+      showToast('Statut du projet mis à jour.');
       await load();
     } catch (err) {
       setError(errorText(err));
+      showToast(errorText(err), 'error');
     }
   };
 
   const remove = async (p) => {
-    if (!window.confirm(`Supprimer le projet « ${p.title} » ?`)) return;
+    const confirmed = await confirmAction({
+      title: 'Supprimer ce projet ?',
+      text: `La suppression de « ${p.title} » ne peut pas être annulée.`,
+      confirmText: 'Supprimer',
+      danger: true,
+    });
+    if (!confirmed) return;
     setError('');
     try {
       await api.delete(`/projects/${p.id}`);
+      showToast('Projet supprimé.');
       await load();
     } catch (err) {
       setError(errorText(err));
+      showToast(errorText(err), 'error');
     }
   };
 
@@ -184,28 +197,26 @@ export const ProjectsPanel = ({ onProjectsChange, compact = false }) => {
 
           <div className="space-y-2 rounded-xl border border-emerald-100 bg-emerald-50/50 p-4">
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <div><span className="flex items-center gap-2 text-sm font-semibold text-slate-800"><Code2 className="h-4 w-4 text-emerald-700" />Compétences requises</span><span className="mt-1 block text-xs text-slate-500">Le poids contribue au score de matching ; les critères obligatoires déclenchent un veto.</span></div>
+              <div><span className="flex items-center gap-2 text-sm font-semibold text-slate-800"><Code2 className="h-4 w-4 text-emerald-700" />Compétences nécessaires</span><span className="mt-1 block text-xs text-slate-500">Sélectionnez les compétences utiles à la réalisation du projet.</span></div>
               <button type="button" onClick={() => setForm((f) => ({ ...f, requirements: [...f.requirements, { ...EMPTY_REQUIREMENT }] }))} className="inline-flex items-center gap-1 rounded-full border border-emerald-200 bg-white px-3 py-1.5 text-xs font-semibold text-emerald-800 hover:bg-emerald-100"><Plus className="h-3.5 w-3.5" /> Ajouter</button>
             </div>
             <div className="space-y-2">
               {(form.requirements || []).map((requirement, index) => (
-                <div key={`${index}-${requirement.skillId}`} className="grid grid-cols-1 gap-2 rounded-lg border border-slate-200 bg-white p-3 sm:grid-cols-[minmax(0,1.6fr)_0.7fr_0.7fr_auto_auto] sm:items-end">
+                <div key={`${index}-${requirement.skillId}`} className="grid grid-cols-1 gap-2 rounded-lg border border-slate-200 bg-white p-3 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-end">
                   <label className="block text-[11px] font-medium text-slate-500">Compétence
                     <select className={inputCls} value={requirement.skillId} onChange={(e) => setForm((f) => ({ ...f, requirements: f.requirements.map((item, i) => i === index ? { ...item, skillId: e.target.value } : item) }))} required>
                       <option value="">Choisir…</option>{skills.map((skill) => <option key={skill.id} value={skill.id} disabled={form.requirements.some((item, i) => i !== index && item.skillId === skill.id)}>{skill.name}</option>)}
                     </select>
                   </label>
-                  <label className="block text-[11px] font-medium text-slate-500">Niveau min.
-                    <select className={inputCls} value={requirement.minimumLevel} onChange={(e) => setForm((f) => ({ ...f, requirements: f.requirements.map((item, i) => i === index ? { ...item, minimumLevel: e.target.value } : item) }))}>{[1,2,3,4,5].map((level) => <option key={level} value={level}>{level} / 5</option>)}</select>
-                  </label>
-                  <label className="block text-[11px] font-medium text-slate-500">Poids
-                    <input className={inputCls} type="number" min="0.1" max="1" step="0.1" value={requirement.weight} onChange={(e) => setForm((f) => ({ ...f, requirements: f.requirements.map((item, i) => i === index ? { ...item, weight: e.target.value } : item) }))} required />
-                  </label>
-                  <label className="flex h-10 items-center gap-2 rounded-lg px-2 text-xs font-medium text-slate-600"><input type="checkbox" checked={requirement.mandatory} onChange={(e) => setForm((f) => ({ ...f, requirements: f.requirements.map((item, i) => i === index ? { ...item, mandatory: e.target.checked } : item) }))} /> <ShieldAlert className="h-4 w-4 text-amber-600" /> Veto</label>
                   <button type="button" disabled={form.requirements.length === 1} onClick={() => setForm((f) => ({ ...f, requirements: f.requirements.filter((_, i) => i !== index) }))} className="grid h-10 w-10 place-items-center rounded-lg text-slate-400 hover:bg-red-50 hover:text-red-600 disabled:opacity-30" aria-label="Supprimer cette compétence"><Trash2 className="h-4 w-4" /></button>
                 </div>
               ))}
             </div>
+          </div>
+          <div className="space-y-3 rounded-xl border border-indigo-100 bg-indigo-50/50 p-4">
+            <div className="flex flex-wrap items-center justify-between gap-2"><div><span className="flex items-center gap-2 text-sm font-semibold text-slate-800"><ListChecks className="h-4 w-4 text-indigo-700" />Étapes du projet</span><span className="mt-1 block text-xs text-slate-500">Définissez les jalons dans l’ordre : UML, interface, backend, tests… L’équipe suivra leur avancement.</span></div><button type="button" onClick={() => setForm((f) => ({ ...f, milestones: [...(f.milestones || []), { id: crypto.randomUUID(), title: '' }] }))} className="inline-flex items-center gap-1 rounded-full border border-indigo-200 bg-white px-3 py-1.5 text-xs font-semibold text-indigo-800 hover:bg-indigo-100"><Plus className="h-3.5 w-3.5" /> Ajouter une étape</button></div>
+            {(form.milestones || []).length === 0 && <p className="text-xs text-slate-500">Aucune étape ajoutée.</p>}
+            <div className="space-y-2">{(form.milestones || []).map((milestone, index) => <div key={milestone.id} className="flex items-center gap-2"><span className="grid h-8 w-8 shrink-0 place-items-center rounded-full bg-indigo-100 text-xs font-bold text-indigo-800">{index + 1}</span><input className={inputCls} value={milestone.title} maxLength={160} placeholder="Ex. Maquettes UML" onChange={(e) => setForm((f) => ({ ...f, milestones: f.milestones.map((item, i) => i === index ? { ...item, title: e.target.value } : item) }))} required /><button type="button" onClick={() => setForm((f) => ({ ...f, milestones: f.milestones.filter((_, i) => i !== index) }))} className="grid h-10 w-10 shrink-0 place-items-center rounded-lg text-slate-400 hover:bg-red-50 hover:text-red-600" aria-label="Supprimer cette étape"><Trash2 className="h-4 w-4" /></button></div>)}</div>
           </div>
           <label className="block text-xs font-medium text-slate-600">
             Description, contexte et livrables attendus
@@ -282,8 +293,12 @@ export const ProjectsPanel = ({ onProjectsChange, compact = false }) => {
               </div>
               {p.description && <p className="text-xs text-slate-600 whitespace-pre-line line-clamp-3">{p.description}</p>}
               {p.descriptionPdfName && <p className="text-xs font-medium text-emerald-800">PDF joint : {p.descriptionPdfName}</p>}
-              {p.requirements?.length > 0 && <div className="flex flex-wrap gap-1.5">{p.requirements.map((requirement) => { const skill = skills.find((candidate) => candidate.id === requirement.skillId); return <span key={requirement.skillId} className={`rounded-full border px-2.5 py-1 text-[10px] font-semibold ${requirement.mandatory ? 'border-amber-200 bg-amber-50 text-amber-800' : 'border-emerald-100 bg-emerald-50 text-emerald-800'}`}>{skill?.name || 'Compétence'} · niv. {requirement.minimumLevel}{requirement.mandatory ? ' · obligatoire' : ''}</span>; })}</div>}
+              {p.requirements?.length > 0 && <div className="flex flex-wrap gap-1.5">{p.requirements.map((requirement) => { const skill = skills.find((candidate) => candidate.id === requirement.skillId); return <span key={requirement.skillId} className="rounded-full border border-emerald-100 bg-emerald-50 px-2.5 py-1 text-[10px] font-semibold text-emerald-800">{skill?.name || 'Compétence'}</span>; })}</div>}
+              {p.milestones?.length > 0 && <p className="text-xs text-slate-500">{p.milestones.length} étape{p.milestones.length > 1 ? 's' : ''} : {p.milestones.map((milestone) => milestone.title).join(' · ')}</p>}
               <div className="flex flex-wrap items-center gap-2 pt-1">
+                <button type="button" onClick={() => onTrack?.(p)} className="inline-flex items-center gap-1 rounded-full border border-indigo-200 bg-indigo-50 px-3 py-1 text-xs font-semibold text-indigo-800 hover:bg-indigo-100">
+                  <Activity className="h-3 w-3" /> Suivre
+                </button>
                 {p.status === 'DRAFT' && (
                   <button type="button" onClick={() => changeStatus(p, 'PUBLISHED')} className="px-3 py-1 rounded-full bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold">
                     Publier

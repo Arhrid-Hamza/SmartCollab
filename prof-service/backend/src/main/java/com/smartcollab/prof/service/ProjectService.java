@@ -5,7 +5,9 @@ import com.smartcollab.prof.dto.ProjectRequest;
 import com.smartcollab.prof.model.Project;
 import com.smartcollab.prof.model.ProjectStatus;
 import com.smartcollab.prof.model.ProjectRequirement;
+import com.smartcollab.prof.model.ProjectMilestone;
 import com.smartcollab.prof.repository.ProjectRepository;
+import com.smartcollab.prof.repository.ProjectVisitRepository;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -13,7 +15,6 @@ import org.springframework.web.server.ResponseStatusException;
 
 import java.util.List;
 import java.util.UUID;
-import java.math.BigDecimal;
 import java.util.HashSet;
 import org.springframework.web.multipart.MultipartFile;
 import java.io.IOException;
@@ -23,9 +24,11 @@ import java.io.IOException;
 public class ProjectService {
 
     private final ProjectRepository projects;
+    private final ProjectVisitRepository visits;
 
-    public ProjectService(ProjectRepository projects) {
+    public ProjectService(ProjectRepository projects, ProjectVisitRepository visits) {
         this.projects = projects;
+        this.visits = visits;
     }
 
     @Transactional(readOnly = true)
@@ -60,7 +63,13 @@ public class ProjectService {
     }
 
     public void delete(UUID professorId, UUID id) {
-        projects.delete(owned(professorId, id));
+        Project project = owned(professorId, id);
+        visits.deleteByProjectId(id);
+        projects.delete(project);
+    }
+
+    public void assertOwned(UUID professorId, UUID id) {
+        owned(professorId, id);
     }
 
     @Transactional(readOnly = true)
@@ -88,6 +97,8 @@ public class ProjectService {
 
     /** Appelé quand le compte du professeur est supprimé (admin-service). */
     public void purge(UUID professorId) {
+        var projectIds = projects.findByProfessorIdOrderByCreatedAtDesc(professorId).stream().map(Project::getId).toList();
+        if (!projectIds.isEmpty()) visits.deleteByProjectIdIn(projectIds);
         projects.deleteByProfessorId(professorId);
     }
 
@@ -130,19 +141,36 @@ public class ProjectService {
             var requirements = new java.util.ArrayList<ProjectRequirement>();
             for (var request : r.requirements()) {
                 if (request.skillId() == null || !seenSkills.add(request.skillId())) throw bad("Chaque compétence ne peut apparaître qu'une fois.");
-                if (request.minimumLevel() == null || request.minimumLevel() < 1 || request.minimumLevel() > 5) throw bad("Le niveau requis doit être compris entre 1 et 5.");
-                BigDecimal weight = request.weight();
-                if (weight == null || weight.compareTo(new BigDecimal("0.10")) < 0 || weight.compareTo(BigDecimal.ONE) > 0) throw bad("Le poids doit être compris entre 0.10 et 1.00.");
                 ProjectRequirement requirement = new ProjectRequirement();
                 requirement.setSkillId(request.skillId());
-                requirement.setMinimumLevel(request.minimumLevel());
-                requirement.setWeight(weight);
-                requirement.setMandatory(Boolean.TRUE.equals(request.mandatory()));
+                requirement.setMinimumLevel(1);
+                requirement.setWeight(java.math.BigDecimal.ONE);
+                requirement.setMandatory(false);
                 requirements.add(requirement);
             }
             p.replaceRequirements(requirements);
         } else if (p.getId() == null) {
             throw bad("Ajoutez au moins une compétence requise au projet.");
+        }
+        if (r.milestones() != null) {
+            if (r.milestones().size() > 30) throw bad("Un projet ne peut pas avoir plus de 30 jalons.");
+            var seenMilestones = new HashSet<UUID>();
+            var milestones = new java.util.ArrayList<ProjectMilestone>();
+            int position = 0;
+            for (var request : r.milestones()) {
+                String milestoneTitle = request.title() == null ? "" : request.title().trim();
+                if (milestoneTitle.isEmpty() || milestoneTitle.length() > 160) throw bad("Chaque jalon doit avoir un titre (160 caractères maximum).");
+                UUID milestoneId = request.id() == null ? UUID.randomUUID() : request.id();
+                if (!seenMilestones.add(milestoneId)) throw bad("Chaque jalon doit avoir un identifiant unique.");
+                ProjectMilestone milestone = new ProjectMilestone();
+                milestone.setId(milestoneId);
+                milestone.setTitle(milestoneTitle);
+                milestone.setPosition(position++);
+                milestones.add(milestone);
+            }
+            p.replaceMilestones(milestones);
+        } else if (p.getId() == null) {
+            p.replaceMilestones(List.of());
         }
         p.setStatus(r.status() == null || r.status().isBlank() ? (p.getStatus() == null ? ProjectStatus.DRAFT : p.getStatus()) : parseStatus(r.status()));
     }
@@ -163,7 +191,10 @@ public class ProjectService {
         return new ProjectDto(p.getId(), p.getTitle(), p.getDescription(), p.getProfessorId(), p.getStatus(),
                 p.getMinTeamSize(), p.getMaxTeamSize(), p.getAcademicYear(), p.getSubmissionDeadline(),
                 p.getCreatedAt(), p.getUpdatedAt(), p.getRequirements().stream()
-                .map(r -> new com.smartcollab.prof.dto.RequirementDto(r.getSkillId(), r.getMinimumLevel(), r.getWeight(), r.isMandatory()))
+                .map(r -> new com.smartcollab.prof.dto.RequirementDto(r.getSkillId()))
+                .toList(), p.getMilestones().stream()
+                .sorted(java.util.Comparator.comparingInt(ProjectMilestone::getPosition))
+                .map(m -> new com.smartcollab.prof.dto.MilestoneDto(m.getId(), m.getTitle(), m.getPosition()))
                 .toList(), p.getDescriptionPdfName());
     }
 }

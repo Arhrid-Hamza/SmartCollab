@@ -1,0 +1,56 @@
+.sc-swal {
+  width: min(92vw, 440px);
+  border: 1px solid #dcebe2;
+  border-radius: 22px;
+  padding: 1.6rem;
+  box-shadow: 0 24px 70px rgb(15 47 31 / 18%);
+  font-family: 'Plus Jakarta Sans', ui-sans-serif, system-ui, sans-serif;
+}
+
+.sc-swal__title {
+  color: #123a29;
+  font-size: 1.2rem;
+  font-weight: 800;
+}
+
+.sc-swal__text {
+  color: #64748b;
+  font-size: 0.9rem;
+  line-height: 1.55;
+}
+
+.sc-swal__actions {
+  gap: 0.65rem;
+}
+
+.sc-swal__confirm,
+.sc-swal__cancel,
+.sc-swal__deny {
+  min-height: 42px;
+  border: 0;
+  border-radius: 12px;
+  padding: 0.65rem 1rem;
+  font: inherit;
+  font-size: 0.82rem;
+  font-weight: 750;
+  transition: transform 150ms ease, filter 150ms ease;
+}
+
+.sc-swal__confirm { background: #15885a; color: white; }
+.sc-swal__cancel { border: 1px solid #dbe4dd; background: #f8faf9; color: #475569; }
+.sc-swal__deny { background: #b42336; color: white; }
+.sc-swal__confirm:hover,
+.sc-swal__cancel:hover,
+.sc-swal__deny:hover { filter: brightness(0.96); transform: translateY(-1px); }
+
+.sc-swal__input {
+  min-height: 44px;
+  border: 1px solid #cbd5e1 !important;
+  border-radius: 12px !important;
+  box-shadow: none !important;
+}
+
+.sc-swal__input:focus {
+  border-color: #15885a !important;
+  box-shadow: 0 0 0 3px rgb(21 136 90 / 14%) !important;
+}
