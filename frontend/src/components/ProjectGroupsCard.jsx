@@ -17,7 +17,7 @@ const apiMessage = (err, fallback) => err?.response?.data?.message || err?.userM
 //  3) « Terminer » : la carte de sélection disparaît et la carte d'informations revient avec le leader + le nom du groupe
 //  4) « Terminer » (dans la carte d'informations) enregistre le groupe.
 //  Tout est propre au projet : un autre projet / un autre professeur a sa propre liste.
-export const ProjectGroupsCard = ({ project, hue = 152 }) => {
+export const ProjectGroupsCard = ({ project, hue = 152, onCreated }) => {
   const { user } = useAuth();
   const meId = user?.id;
   const min = Math.max(1, project.minTeamSize || 1);
@@ -165,6 +165,11 @@ export const ProjectGroupsCard = ({ project, hue = 152 }) => {
   // Appelé par FoldSend une fois l'avion parti : on laisse le « ✓ Créé » visible un instant avant de changer de vue.
   const onGroupSent = () => {
     setTimeout(async () => {
+      // Le parent prend le relais : dossier + carte disparaissent, place à la page du groupe
+      if (onCreated) {
+        onCreated();
+        return;
+      }
       setSuccess(`Le groupe « ${sentName.current} » a été créé.`);
       setConfirmed(false);
       setSelected([]);
@@ -195,7 +200,7 @@ export const ProjectGroupsCard = ({ project, hue = 152 }) => {
       initial={{ opacity: 0, y: 70, scale: 0.96 }}
       animate={revealed ? { opacity: 1, y: 0, scale: 1 } : { opacity: 0, y: 70, scale: 0.96 }}
       transition={{ duration: 0.8, ease: EASE }}
-      className="mx-auto mt-20 w-full max-w-4xl px-2 pb-16 sm:mt-28"
+      className="mx-auto mt-64 w-full max-w-4xl px-2 pb-16 sm:mt-80"
     >
       <AnimatePresence mode="wait" initial={false}>
       {picking ? (

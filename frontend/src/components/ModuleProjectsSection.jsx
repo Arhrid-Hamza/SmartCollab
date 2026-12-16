@@ -7,6 +7,7 @@ import Counter from './Counter';
 import Folder from './Folder';
 import FoldText from './FoldText';
 import ProjectGroupsCard from './ProjectGroupsCard';
+import ScrollHint from './ScrollHint';
 import appLogo from '../assets/emsicollab-logo.png';
 import './ModuleProjects.css';
 
@@ -83,6 +84,26 @@ const Paper = ({ title, hue, children }) => (
 const ProjectDetail = ({ project, hue, skills, onOpenPdf }) => {
   const color = `hsl(${hue} 68% 30%)`; // même couleur que la navbar / la carte du professeur
   const catalog = useMemo(() => new Map(skills.map((skill) => [skill.id, skill])), [skills]);
+
+  // Appartenance à un groupe de CE projet (lue côté serveur : elle survit à la déconnexion / au retour) :
+  //   loading → on n'affiche encore ni dossier ni carte (évite un flash) | free → dossier + carte | member → page vide
+  const { user: me } = useAuth();
+  const [membership, setMembership] = useState('loading');
+  useEffect(() => {
+    let alive = true;
+    setMembership('loading');
+    api
+      .get(`/students/projects/${project.id}/teams`)
+      .then((res) => {
+        if (!alive) return;
+        const inTeam = (res.data || []).some((t) => (t.memberIds || []).includes(me?.id));
+        setMembership(inTeam ? 'member' : 'free');
+      })
+      .catch(() => alive && setMembership('free'));
+    return () => {
+      alive = false;
+    };
+  }, [project.id, me?.id]);
   const deadline = dateTimeFr(project.submissionDeadline);
   const requirements = project.requirements || [];
   const shown = requirements.slice(0, 7);
@@ -121,6 +142,9 @@ const ProjectDetail = ({ project, hue, skills, onOpenPdf }) => {
 
   return (
     <div className="flex flex-col items-center">
+      {/* Indicateur « Scroll down » : disparaît dès que l'utilisateur scrolle */}
+      {membership === 'free' && <ScrollHint hue={hue} />}
+
       {/* Titre du projet : animation FoldText (lettres qui se déplient) */}
       <h1 className="m-0 text-center">
         <FoldText
@@ -147,6 +171,8 @@ const ProjectDetail = ({ project, hue, skills, onOpenPdf }) => {
         />
       </h1>
 
+      {membership === 'free' && (
+        <>
       <motion.div
         initial={{ opacity: 0, y: 24 }}
         animate={{ opacity: 1, y: 0 }}
@@ -193,7 +219,12 @@ const ProjectDetail = ({ project, hue, skills, onOpenPdf }) => {
       </motion.div>
 
       {/* Plus bas dans la page (scroll) : informations du groupe pour ce projet */}
-      <ProjectGroupsCard key={project.id} project={project} hue={hue} />
+      <ProjectGroupsCard key={project.id} project={project} hue={hue} onCreated={() => setMembership('member')} />
+        </>
+      )}
+
+      {/* Déjà dans un groupe : page vide pour le moment (le contenu sera ajouté plus tard) */}
+      {membership === 'member' && <div className="w-full" style={{ minHeight: '60vh' }} />}
     </div>
   );
 };
