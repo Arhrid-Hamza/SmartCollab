@@ -12,10 +12,13 @@ import org.springframework.web.bind.annotation.*;
 import java.util.List;
 import java.util.UUID;
 
-/** API réservée à admin-service (JWT ADMIN transmis tel quel). */
+/**
+ * API réservée à admin-service (JWT ADMIN ou CAMPUS_ADMIN transmis tel quel).
+ * Un CAMPUS_ADMIN est limité à son campus (étudiants / professeurs) : voir UserAccountService.
+ */
 @RestController
 @RequestMapping("/api/v1/internal/users")
-@PreAuthorize("hasRole('ADMIN')")
+@PreAuthorize("hasAnyRole('ADMIN', 'CAMPUS_ADMIN')")
 public class InternalUserController {
 
     private final UserAccountService accounts;

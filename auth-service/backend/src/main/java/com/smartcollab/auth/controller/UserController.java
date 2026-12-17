@@ -82,7 +82,7 @@ public class UserController {
     }
 
     @GetMapping("/students")
-    @PreAuthorize("hasAnyRole('PROFESSOR', 'ADMIN', 'STUDENT')")
+    @PreAuthorize("hasAnyRole('PROFESSOR', 'ADMIN', 'CAMPUS_ADMIN', 'STUDENT')")
     public List<StudentOptionDto> getStudents(@AuthenticationPrincipal User currentUser) {
         Campus campus = currentUser.getCampus();
         return userRepository.findByRole(Role.STUDENT).stream()
@@ -108,7 +108,7 @@ public class UserController {
     }
 
     @GetMapping("/{id}")
-    @PreAuthorize("hasAnyRole('PROFESSOR', 'ADMIN') or #id == authentication.principal.id")
+    @PreAuthorize("hasAnyRole('PROFESSOR', 'ADMIN', 'CAMPUS_ADMIN') or #id == authentication.principal.id")
     public ResponseEntity<UserDto> getUser(@PathVariable UUID id) {
         User found = userRepository.findById(id).orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Utilisateur introuvable."));
         return ResponseEntity.ok(authService.toDto(found));

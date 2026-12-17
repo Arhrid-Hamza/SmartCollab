@@ -8,17 +8,27 @@ import { StudentDashboardPage } from './pages/StudentDashboardPage';
 import { ProfDashboardPage } from './pages/ProfDashboardPage';
 import { ModulePage } from './pages/ModulePage';
 
-// Un seul frontend : la page d'accueil dépend du rôle lu dans le JWT / profil (ADMIN, PROFESSOR, STUDENT)
+// Un seul frontend : la page d'accueil dépend du rôle lu dans le JWT / profil (ADMIN, CAMPUS_ADMIN, PROFESSOR, STUDENT)
 const RoleHome = () => {
-  const { user } = useAuth();
+  const { user, logout } = useAuth();
   switch (user?.role) {
     case 'ADMIN':
+    case 'CAMPUS_ADMIN': // même interface, limitée à son campus
       return <AdminDashboardPage />;
     case 'PROFESSOR':
       return <ProfDashboardPage />;
     case 'STUDENT':
       return <StudentDashboardPage />;
     default:
+      // Connecté mais rôle inconnu : on ne renvoie PAS vers /login (/login renverrait vers / : boucle = page blanche)
+      if (user) {
+        return (
+          <div className="min-h-screen flex flex-col items-center justify-center gap-4 bg-slate-50 p-6 text-center">
+            <p className="text-slate-700">Votre rôle (« {String(user.role)} ») n’est pas pris en charge par cette interface.</p>
+            <button type="button" onClick={logout} className="px-5 py-2 rounded-lg bg-[#15885a] text-white font-semibold">Se déconnecter</button>
+          </div>
+        );
+      }
       return <Navigate to="/login" replace />;
   }
 };

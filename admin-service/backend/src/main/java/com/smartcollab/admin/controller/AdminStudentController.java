@@ -27,7 +27,7 @@ import java.util.UUID;
 
 @RestController
 @RequestMapping("/api/v1/admin/students")
-@PreAuthorize("hasRole('ADMIN')")
+@PreAuthorize("hasAnyRole('ADMIN', 'CAMPUS_ADMIN')")
 public class AdminStudentController {
 
     private final StudentProvisioningService provisioningService;

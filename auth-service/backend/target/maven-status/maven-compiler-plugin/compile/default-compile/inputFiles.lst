@@ -1,5 +1,6 @@
 C:\Users\user\SmartCollab\auth-service\backend\src\main\java\com\smartcollab\auth\AuthApplication.java
 C:\Users\user\SmartCollab\auth-service\backend\src\main\java\com\smartcollab\auth\config\DataInitializer.java
+C:\Users\user\SmartCollab\auth-service\backend\src\main\java\com\smartcollab\auth\config\SchemaMigration.java
 C:\Users\user\SmartCollab\auth-service\backend\src\main\java\com\smartcollab\auth\controller\AuthController.java
 C:\Users\user\SmartCollab\auth-service\backend\src\main\java\com\smartcollab\auth\controller\InternalUserController.java
 C:\Users\user\SmartCollab\auth-service\backend\src\main\java\com\smartcollab\auth\controller\RootController.java

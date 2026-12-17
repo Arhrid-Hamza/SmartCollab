@@ -17,6 +17,7 @@ import {
 } from 'lucide-react';
 import api, { assetUrl } from '../api/client';
 import { CAMPUSES, BACKEND_CAMPUS } from './AdminCampusPanel';
+import { useCampusScope } from './useCampusScope';
 import { preparePng, cleanName, cleanPhone, inputClass, Field, FORM_GREEN as GREEN } from './AdminStudentForm';
 import { ProfessorTeachingSelector, finalizeAssignments, initialAssignmentsFromProfessor } from './ProfessorTeachingSelector';
 
@@ -37,6 +38,7 @@ const errorMessage = (err) => {
 
 // Page "Modifier le professeur" (admin) : photo, nom, prénom, matière, PLUSIEURS groupes, campus et mot de passe
 export const AdminProfessorEditForm = ({ professor: student, onCancel, onSaved }) => {
+  const { campuses: allowedCampuses } = useCampusScope(); // admin de campus : seulement son campus
   const [lastName, setLastName] = useState(student.lastName || '');
   const [firstName, setFirstName] = useState(student.firstName || '');
   const [phone, setPhone] = useState(student.phone || '');
@@ -259,7 +261,7 @@ export const AdminProfessorEditForm = ({ professor: student, onCancel, onSaved }
                       {campusId || 'Choisir le campus…'}
                     </option>
                   )}
-                  {CAMPUSES.map((c) => (
+                  {allowedCampuses.map((c) => (
                     <option key={c.id} value={c.id}>
                       EMSI {c.label}
                     </option>

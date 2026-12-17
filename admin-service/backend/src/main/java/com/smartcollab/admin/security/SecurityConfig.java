@@ -36,8 +36,9 @@ public class SecurityConfig {
                         .requestMatchers("/", "/error", "/actuator/**").permitAll()
                         // Photos (balises <img> : pas d'en-tête Authorization possible)
                         .requestMatchers(HttpMethod.GET, "/uploads/**").permitAll()
-                        // Tout le service est réservé au rôle ADMIN (lu dans le JWT)
-                        .requestMatchers("/api/v1/admin/**").hasRole("ADMIN")
+                        // Service reserve aux administrateurs (role lu dans le JWT) ; le detail (campus, gestion des admins
+                        // de campus reservee au super ADMIN) est verifie par @PreAuthorize sur les controleurs
+                        .requestMatchers("/api/v1/admin/**").hasAnyRole("ADMIN", "CAMPUS_ADMIN")
                         .anyRequest().denyAll()
                 )
                 .exceptionHandling(ex -> ex.authenticationEntryPoint(new HttpStatusEntryPoint(HttpStatus.UNAUTHORIZED)))

@@ -36,8 +36,8 @@ export const AuthProvider = ({ children }) => {
     const response = await api.post('/auth/login', { email, password });
     const { token: jwtToken, user: userData } = response.data;
 
-    // Auth OK -> on regarde le rôle : un ADMIN passe aussi par le service admin (même JWT)
-    if (userData.role === 'ADMIN') {
+    // Auth OK -> on regarde le rôle : un ADMIN ou un CAMPUS_ADMIN passe aussi par le service admin (même JWT)
+    if (userData.role === 'ADMIN' || userData.role === 'CAMPUS_ADMIN') {
       try {
         await api.get('/admin/session', { headers: { Authorization: `Bearer ${jwtToken}` } });
       } catch (err) {

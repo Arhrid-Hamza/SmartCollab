@@ -16,6 +16,7 @@ import {
 } from 'lucide-react';
 import api, { assetUrl } from '../api/client';
 import { CAMPUSES, BACKEND_CAMPUS } from './AdminCampusPanel';
+import { useCampusScope } from './useCampusScope';
 import { preparePng, cleanName, cleanPhone, inputClass, Field, FORM_GREEN as GREEN } from './AdminStudentForm';
 import { ProfessorTeachingSelector, finalizeAssignments } from './ProfessorTeachingSelector';
 
@@ -82,6 +83,7 @@ const CopyRow = ({ icon: Icon, label, value, mono }) => {
 // Page "Ajouter un professeur" : nom, prénom, sexe, téléphone, plusieurs niveaux -> groupes + matières par niveau, photo PNG.
 // Le rôle (Professeur), l'email et le mot de passe sont générés automatiquement par le backend.
 export const AdminProfessorForm = ({ initialCampus, onBack }) => {
+  const { lockedCampusId } = useCampusScope(); // admin de campus : son campus est imposé
   const [lastName, setLastName] = useState('');
   const [firstName, setFirstName] = useState('');
   const [sexe, setSexe] = useState('');
@@ -99,7 +101,7 @@ export const AdminProfessorForm = ({ initialCampus, onBack }) => {
   const [result, setResult] = useState(null);
 
   // Le campus est celui choisi (image) sur le tableau de bord
-  const campusId = initialCampus || CAMPUSES[0].id;
+  const campusId = lockedCampusId || initialCampus || CAMPUSES[0].id;
   const campus = CAMPUSES.find((c) => c.id === campusId) || CAMPUSES[0];
 
   useEffect(() => {

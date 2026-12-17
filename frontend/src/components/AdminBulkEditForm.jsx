@@ -4,6 +4,7 @@ import { AlertCircle, ArrowLeft, ArrowRight, Check, GraduationCap, MapPin, Minus
 import appLogo from '../assets/emsicollab-logo.png';
 import api, { assetUrl } from '../api/client';
 import { CAMPUSES, BACKEND_CAMPUS } from './AdminCampusPanel';
+import { useCampusScope } from './useCampusScope';
 import { NIVEAUX, FILIERES_EMSI } from './AdminStudentForm';
 
 const GREEN = '#15885a';
@@ -45,6 +46,7 @@ const StepTitle = ({ n, title, hint }) => (
 
 // Page "Modifier niveau et filière" : une seule saisie appliquée à tous les étudiants sélectionnés
 export const AdminBulkEditForm = ({ students, suggestions = [], onCancel, onSaved }) => {
+  const { campuses: allowedCampuses } = useCampusScope(); // admin de campus : seulement son campus
   const [niveau, setNiveau] = useState('');
   const [filiere, setFiliere] = useState('');
   const [campusNew, setCampusNew] = useState(''); // id du sélecteur, '' = inchangé
@@ -310,7 +312,7 @@ export const AdminBulkEditForm = ({ students, suggestions = [], onCancel, onSave
               <motion.div initial={{ opacity: 0, y: 14 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.3, duration: 0.45, ease: EASE }}>
                 <StepTitle n="3" title="Campus" hint="Choisissez le nouveau campus, ou laissez « Inchangé »." />
                 <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5">
-                  {[{ id: '', label: 'Inchangé' }, ...CAMPUSES.map((c) => ({ id: c.id, label: c.label }))].map((o) => {
+                  {[{ id: '', label: 'Inchangé' }, ...allowedCampuses.map((c) => ({ id: c.id, label: c.label }))].map((o) => {
                     const active = campusNew === o.id;
                     return (
                       <motion.button

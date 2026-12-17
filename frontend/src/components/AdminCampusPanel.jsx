@@ -19,6 +19,7 @@ import maarif from '../assets/campus/maarif.jpg';
 import moulayYoussef from '../assets/campus/moulay-youssef.jpg';
 import appLogo from '../assets/emsicollab-logo.png';
 import api from '../api/client';
+import { useAuth } from '../context/AuthContext';
 import CountUp from './CountUp';
 
 export const CAMPUSES = [
@@ -107,16 +108,30 @@ const StatTile = ({ icon: Icon, value, label }) => (
 
 // Cadre unique : carrousel 3D des campus + sélecteur à gauche, boutons d'action à droite
 export const AdminCampusPanel = ({ onAddStudent, onAddProfessor, onViewChange, onOpenList, initialCampus }) => {
+  // Administrateur de campus : un seul campus (celui de son compte), pas de carrousel ni de sélecteur
+  const { user } = useAuth();
+  const isCampusAdmin = user?.role === 'CAMPUS_ADMIN';
+  const lockedId = isCampusAdmin
+    ? Object.keys(BACKEND_CAMPUS).find((k) => BACKEND_CAMPUS[k] === user?.campus) || null
+    : null;
+  const list = isCampusAdmin ? CAMPUSES.filter((c) => c.id === lockedId) : CAMPUSES;
+
   const [campusId, setCampusId] = useState(
-    CAMPUSES.some((c) => c.id === initialCampus) ? initialCampus : CAMPUSES[0].id
+    lockedId || (list.some((c) => c.id === initialCampus) ? initialCampus : list[0]?.id)
   );
   const [view, setView] = useState('ALL'); // STUDENTS | PROFESSORS | ALL
-  const [isPlaying, setIsPlaying] = useState(true);
+  const [isPlaying, setIsPlaying] = useState(!isCampusAdmin);
   const timerRef = useRef(null);
 
-  const totalCampuses = CAMPUSES.length;
-  const activeIndex = Math.max(0, CAMPUSES.findIndex((c) => c.id === campusId));
-  const campus = CAMPUSES[activeIndex] || CAMPUSES[0];
+  const totalCampuses = list.length;
+  const activeIndex = Math.max(0, list.findIndex((c) => c.id === campusId));
+  const campus = list[activeIndex] || list[0];
+
+  // Le tableau de bord parent doit connaître tout de suite le campus imposé (listes, formulaires)
+  useEffect(() => {
+    if (lockedId) onViewChange?.({ view, campus: lockedId });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [lockedId]);
 
   const selectCampus = (nextId) => {
     setCampusId(nextId);
@@ -124,20 +139,20 @@ export const AdminCampusPanel = ({ onAddStudent, onAddProfessor, onViewChange, o
   };
 
   const handleNext = () => {
-    const next = CAMPUSES[(activeIndex + 1) % totalCampuses];
+    const next = list[(activeIndex + 1) % totalCampuses];
     selectCampus(next.id);
   };
 
   const handlePrev = () => {
-    const prev = CAMPUSES[(activeIndex - 1 + totalCampuses) % totalCampuses];
+    const prev = list[(activeIndex - 1 + totalCampuses) % totalCampuses];
     selectCampus(prev.id);
   };
 
   // Rotation automatique (4,5s), mise en pause au survol ou manuellement
   useEffect(() => {
-    if (!isPlaying) return undefined;
+    if (!isPlaying || totalCampuses < 2) return undefined;
     timerRef.current = setInterval(() => {
-      const next = CAMPUSES[(activeIndex + 1) % totalCampuses];
+      const next = list[(activeIndex + 1) % totalCampuses];
       setCampusId(next.id);
       onViewChange?.({ view, campus: next.id });
     }, 4500);
@@ -177,6 +192,14 @@ export const AdminCampusPanel = ({ onAddStudent, onAddProfessor, onViewChange, o
     onViewChange?.({ view: next, campus: campusId });
     onOpenList?.({ view: next, campus: campusId });
   };
+
+  if (!campus) {
+    return (
+      <section className="bg-white/40 backdrop-blur-xl rounded-2xl border border-white/70 p-8 text-center text-sm text-slate-700">
+        Aucun campus n’est rattaché à votre compte. Contactez l’administrateur général.
+      </section>
+    );
+  }
 
   const pill =
     'w-full flex items-center justify-center gap-2 px-5 py-3 rounded-full text-sm font-semibold border transition-all focus:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-[#15885a] cursor-pointer';
@@ -220,10 +243,10 @@ export const AdminCampusPanel = ({ onAddStudent, onAddProfessor, onViewChange, o
           <div className="flex items-center justify-between gap-2">
             <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-white/65 border border-white/80 text-xs font-semibold text-[#0b4a31] shadow-sm">
               <Building2 className="w-3.5 h-3.5 text-[#15885a]" />
-              Réseau EMSI Casablanca ({CAMPUSES.length} campus)
+              {isCampusAdmin ? `Administrateur du campus ${campus.label}` : `Réseau EMSI Casablanca (${CAMPUSES.length} campus)`}
             </span>
 
-            <div className="flex items-center gap-1.5">
+            <div className={`items-center gap-1.5 ${isCampusAdmin ? 'hidden' : 'flex'}`}>
               <button
                 type="button"
                 onClick={() => setIsPlaying((p) => !p)}
@@ -261,9 +284,9 @@ export const AdminCampusPanel = ({ onAddStudent, onAddProfessor, onViewChange, o
             className="relative h-72 sm:h-84 lg:h-[360px] w-full flex items-center justify-center overflow-hidden py-5 select-none"
             style={{ perspective: '1200px' }}
             onMouseEnter={() => setIsPlaying(false)}
-            onMouseLeave={() => setIsPlaying(true)}
+            onMouseLeave={() => setIsPlaying(!isCampusAdmin)}
           >
-            {CAMPUSES.map((c, index) => {
+            {list.map((c, index) => {
               let offset = index - activeIndex;
               if (offset > 2) offset -= totalCampuses;
               if (offset < -2) offset += totalCampuses;
@@ -358,9 +381,9 @@ export const AdminCampusPanel = ({ onAddStudent, onAddProfessor, onViewChange, o
             })}
           </div>
 
-          {/* Pilules rapides de sélection des campus */}
-          <div className="flex items-center justify-center flex-wrap gap-1.5">
-            {CAMPUSES.map((c) => {
+          {/* Pilules rapides de sélection des campus (masquées pour un admin de campus) */}
+          <div className={`items-center justify-center flex-wrap gap-1.5 ${isCampusAdmin ? 'hidden' : 'flex'}`}>
+            {list.map((c) => {
               const active = c.id === campusId;
               return (
                 <button
@@ -380,7 +403,7 @@ export const AdminCampusPanel = ({ onAddStudent, onAddProfessor, onViewChange, o
             })}
           </div>
 
-          <label className="block">
+          <label className={isCampusAdmin ? 'hidden' : 'block'}>
             <span className="block text-xs font-semibold text-slate-600 mb-1">Sélectionner un campus</span>
             <div className="relative">
               <MapPin className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
@@ -389,7 +412,7 @@ export const AdminCampusPanel = ({ onAddStudent, onAddProfessor, onViewChange, o
                 onChange={(e) => selectCampus(e.target.value)}
                 className="w-full appearance-none pl-9 pr-10 py-2.5 text-sm font-medium text-slate-800 bg-white/55 backdrop-blur-sm border border-white/80 rounded-xl shadow-sm focus:outline-none focus:ring-2 focus:ring-[#15885a] focus:border-[#15885a] cursor-pointer"
               >
-                {CAMPUSES.map((c) => (
+                {list.map((c) => (
                   <option key={c.id} value={c.id}>
                     {c.name}
                   </option>

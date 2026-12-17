@@ -22,6 +22,7 @@ import {
 } from 'lucide-react';
 import api, { assetUrl } from '../api/client';
 import { CAMPUSES, BACKEND_CAMPUS } from './AdminCampusPanel';
+import { useCampusScope } from './useCampusScope';
 
 const GREEN = '#15885a';
 const MAX_PHOTO = 2 * 1024 * 1024; // 2 Mo
@@ -272,11 +273,12 @@ const StudentRow = ({ index, row, onChange, onRemove, canRemove }) => {
 };
 
 export const AdminStudentForm = ({ initialCampus, onBack }) => {
+  const { lockedCampusId } = useCampusScope(); // admin de campus : son campus est imposé
   const [lastName, setLastName] = useState('');
   const [firstName, setFirstName] = useState('');
   const [sexe, setSexe] = useState('');
   // Le campus est celui choisi (image) sur le tableau de bord : pas de choix dans le formulaire
-  const campusId = initialCampus || CAMPUSES[0].id;
+  const campusId = lockedCampusId || initialCampus || CAMPUSES[0].id;
   const [filiere, setFiliere] = useState('');
   const [niveau, setNiveau] = useState('');
   const [groupe, setGroupe] = useState('');

@@ -28,7 +28,7 @@ import java.util.UUID;
 /** /api/v1/admin/professors : création (POST), modification (PUT /{id}), modification groupée (PUT /bulk) et suppression (DELETE /{id}) d'un professeur. */
 @RestController
 @RequestMapping("/api/v1/admin/professors")
-@PreAuthorize("hasRole('ADMIN')")
+@PreAuthorize("hasAnyRole('ADMIN', 'CAMPUS_ADMIN')")
 public class AdminProfessorController {
 
     private final ProfessorProvisioningService provisioningService;

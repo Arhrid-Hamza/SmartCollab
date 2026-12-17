@@ -13,10 +13,10 @@ import org.springframework.web.bind.annotation.RestController;
 
 import java.util.UUID;
 
-/** Appelé par admin-service quand un étudiant est supprimé (JWT ADMIN transmis). */
+/** Appelé par admin-service quand un étudiant est supprimé (JWT ADMIN ou CAMPUS_ADMIN transmis). */
 @RestController
 @RequestMapping("/api/v1/internal/students")
-@PreAuthorize("hasRole('ADMIN')")
+@PreAuthorize("hasAnyRole('ADMIN', 'CAMPUS_ADMIN')")
 public class InternalStudentController {
 
     private final UserSkillRepository userSkillRepository;

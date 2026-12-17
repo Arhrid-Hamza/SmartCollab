@@ -37,8 +37,8 @@ public class AuthService {
     }
 
     public AuthResponse register(RegisterRequest request) {
-        // Un compte ADMIN ne peut jamais être créé en libre-service
-        if (request.role() == Role.ADMIN) {
+        // Un compte ADMIN / CAMPUS_ADMIN ne peut jamais être créé en libre-service
+        if (request.role() == Role.ADMIN || request.role() == Role.CAMPUS_ADMIN) {
             throw new ResponseStatusException(HttpStatus.FORBIDDEN, "La création d'un compte administrateur n'est pas autorisée.");
         }
 

@@ -70,6 +70,8 @@ export const Navbar = ({ onBack, onHome, moduleNav, hideSearch = false, search =
     switch (role) {
       case 'ADMIN':
         return { label: 'Administrateur', icon: ShieldCheck };
+      case 'CAMPUS_ADMIN':
+        return { label: 'Admin de campus', icon: ShieldCheck };
       case 'PROFESSOR':
         return { label: 'Professeur', icon: BookOpen };
       default:
@@ -79,7 +81,7 @@ export const Navbar = ({ onBack, onHome, moduleNav, hideSearch = false, search =
 
   const badge = user ? getRoleBadge(user.role) : null;
   const RoleIcon = badge ? badge.icon : null;
-  const isAdmin = user?.role === 'ADMIN';
+  const isAdmin = user?.role === 'ADMIN' || user?.role === 'CAMPUS_ADMIN';
 
   const logoutButton = (
     <button

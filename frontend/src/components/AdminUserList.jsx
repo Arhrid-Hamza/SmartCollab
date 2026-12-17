@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
-import { GraduationCap, BookOpen, Users, MapPin, SearchX, BarChart3, Table2 } from 'lucide-react';
+import { GraduationCap, BookOpen, Users, MapPin, SearchX, BarChart3, Table2, ShieldCheck } from 'lucide-react';
 import api from '../api/client';
 import { CAMPUSES, BACKEND_CAMPUS } from './AdminCampusPanel';
 import { StudentStats, ProfessorStats } from './StudentStats';
@@ -12,6 +12,8 @@ import { AdminBulkEditForm } from './AdminBulkEditForm';
 import { AdminProfessorEditForm } from './AdminProfessorEditForm';
 import { AdminProfessorBulkEditForm } from './AdminProfessorBulkEditForm';
 import { ConfirmDeleteDialog } from './ConfirmDeleteDialog';
+import { AdminCampusAdminsPanel } from './AdminCampusAdminsPanel';
+import { useCampusScope, ADMIN_ROLES } from './useCampusScope';
 import CountUp from './CountUp';
 
 const GREEN = '#15885a';
@@ -41,7 +43,10 @@ const NoResult = ({ label, query }) => (
 );
 
 // Liste simple des utilisateurs d'un campus (étudiants / professeurs / tous)
-export const AdminUserList = ({ view = 'STUDENTS', campus = 'ORANGER', search = '', searching = false }) => {
+export const AdminUserList = ({ view = 'STUDENTS', campus: campusProp = 'ORANGER', search = '', searching = false }) => {
+  // Admin de campus : le campus est imposé par son compte ; super admin : onglet "Administrateurs" dans "Tous"
+  const { isCampusAdmin, isSuperAdmin, lockedCampusId } = useCampusScope();
+  const campus = lockedCampusId || campusProp;
   const [users, setUsers] = useState([]);
   const [loading, setLoading] = useState(true);
   // Étudiant choisi dans la liste de résultats (affiche sa carte)
@@ -57,13 +62,14 @@ export const AdminUserList = ({ view = 'STUDENTS', campus = 'ORANGER', search = 
   // Onglet actif pour Étudiants / Professeurs : 'STATS' (statistiques) ou 'TABLE' (tableau complet)
   const [displayMode, setDisplayMode] = useState(view === 'PROFESSORS' ? 'TABLE' : 'STATS');
   // Pour la vue "Tous" : affiche tous les campus par défaut, avec possibilité de filtrer sur le campus sélectionné ou par rôle
-  const [allCampuses, setAllCampuses] = useState(true);
-  const [roleFilter, setRoleFilter] = useState('ALL');
+  const [allCampuses, setAllCampuses] = useState(!isCampusAdmin);
+  const [roleFilter, setRoleFilter] = useState('ALL'); // ALL | STUDENT | PROFESSOR | ADMIN (super admin : administrateurs de campus)
   useEffect(() => {
     setDisplayMode(view === 'PROFESSORS' ? 'TABLE' : 'STATS');
-    setAllCampuses(true);
+    setAllCampuses(!isCampusAdmin);
     setRoleFilter('ALL');
-  }, [view]);
+  }, [view, isCampusAdmin]);
+  const showAdmins = view === 'ALL' && isSuperAdmin && roleFilter === 'ADMIN';
   const config = VIEWS[view] || VIEWS.STUDENTS;
   const Icon = config.icon;
   const isProf = view === 'PROFESSORS';
@@ -90,7 +96,7 @@ export const AdminUserList = ({ view = 'STUDENTS', campus = 'ORANGER', search = 
     const code = BACKEND_CAMPUS[campus] || campus;
     const scopeAllCampuses = view === 'ALL' && allCampuses;
     return users
-      .filter((u) => (scopeAllCampuses || u.campus === code) && u.role !== 'ADMIN')
+      .filter((u) => (scopeAllCampuses || u.campus === code) && !ADMIN_ROLES.includes(u.role))
       .filter((u) => {
         if (config.role) return u.role === config.role;
         return roleFilter === 'ALL' || u.role === roleFilter;
@@ -278,12 +284,15 @@ export const AdminUserList = ({ view = 'STUDENTS', campus = 'ORANGER', search = 
         <div>
           <div className="flex items-center gap-2.5">
             <h2 className="text-lg font-bold text-slate-800 leading-tight">{config.title}</h2>
-            <span className="px-2.5 py-0.5 rounded-full text-xs font-bold text-white" style={{ backgroundColor: GREEN }}>
-              <CountUp from={0} to={rows.length} duration={0.8} trigger="view" />
-            </span>
+            {!showAdmins && (
+              <span className="px-2.5 py-0.5 rounded-full text-xs font-bold text-white" style={{ backgroundColor: GREEN }}>
+                <CountUp from={0} to={rows.length} duration={0.8} trigger="view" />
+              </span>
+            )}
           </div>
           <p className="text-xs text-slate-600 inline-flex items-center gap-1 mt-0.5">
-            <MapPin className="w-3.5 h-3.5" /> {view === 'ALL' && allCampuses ? 'Tous les campus EMSI' : `EMSI ${campusLabel}`}
+            <MapPin className="w-3.5 h-3.5" />{' '}
+            {showAdmins ? 'Gestion des administrateurs de campus' : view === 'ALL' && allCampuses ? 'Tous les campus EMSI' : `EMSI ${campusLabel}`}
           </p>
         </div>
       </div>
@@ -324,7 +333,8 @@ export const AdminUserList = ({ view = 'STUDENTS', campus = 'ORANGER', search = 
               { id: 'ALL', label: 'Tous' },
               { id: 'STUDENT', label: 'Étudiants' },
               { id: 'PROFESSOR', label: 'Professeurs' },
-            ].map(({ id, label }) => {
+              ...(isSuperAdmin ? [{ id: 'ADMIN', label: 'Administrateurs', Icon: ShieldCheck }] : []),
+            ].map(({ id, label, Icon: PillIcon }) => {
               const active = roleFilter === id;
               return (
                 <button
@@ -332,17 +342,18 @@ export const AdminUserList = ({ view = 'STUDENTS', campus = 'ORANGER', search = 
                   type="button"
                   onClick={() => setRoleFilter(id)}
                   style={active ? { backgroundColor: GREEN } : undefined}
-                  className={`px-3.5 py-1.5 rounded-full text-xs font-semibold transition-all cursor-pointer ${
+                  className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full text-xs font-semibold transition-all cursor-pointer ${
                     active ? 'text-white shadow-sm' : 'text-slate-600 hover:text-[#15885a] hover:bg-emerald-50/70'
                   }`}
                 >
+                  {PillIcon && <PillIcon className="w-3.5 h-3.5" />}
                   {label}
                 </button>
               );
             })}
           </div>
 
-          <div className="inline-flex items-center gap-1 p-1 rounded-full bg-white/75 border border-white/90 shadow-sm">
+          <div className={`${isCampusAdmin || showAdmins ? 'hidden' : 'inline-flex'} items-center gap-1 p-1 rounded-full bg-white/75 border border-white/90 shadow-sm`}>
             {[
               { id: true, label: 'Tous les campus' },
               { id: false, label: `EMSI ${campusLabel}` },
@@ -372,7 +383,9 @@ export const AdminUserList = ({ view = 'STUDENTS', campus = 'ORANGER', search = 
     <div className="space-y-6">
       {headerCard}
 
-      {loading ? (
+      {showAdmins ? (
+        <AdminCampusAdminsPanel />
+      ) : loading ? (
         <div className="rounded-2xl bg-white/50 backdrop-blur-xl border border-white/70 p-10 text-center text-sm text-slate-600">
           Chargement…
         </div>

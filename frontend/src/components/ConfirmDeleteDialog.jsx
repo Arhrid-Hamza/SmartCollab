@@ -53,6 +53,7 @@ export const ConfirmDeleteDialog = ({ student, onDelete, onDeleted, onClose }) =
   const alive = useRef(true);
   const name = `${student.firstName || ''} ${student.lastName || ''}`.trim();
   const isProf = student.role === 'PROFESSOR';
+  const isAdminAccount = student.role === 'CAMPUS_ADMIN';
 
   useEffect(() => {
     alive.current = true;
@@ -156,9 +157,9 @@ export const ConfirmDeleteDialog = ({ student, onDelete, onDeleted, onClose }) =
           </div>
 
           <h2 id="delete-dialog-title" className="text-xl font-bold text-slate-900">
-            {phase === 'confirm' && (isProf ? 'Supprimer ce professeur ?' : 'Supprimer cet étudiant ?')}
+            {phase === 'confirm' && (isAdminAccount ? 'Supprimer cet administrateur ?' : isProf ? 'Supprimer ce professeur ?' : 'Supprimer cet étudiant ?')}
             {phase === 'deleting' && 'Suppression en cours…'}
-            {phase === 'done' && (isProf ? 'Professeur supprimé' : 'Étudiant supprimé')}
+            {phase === 'done' && (isAdminAccount ? 'Administrateur supprimé' : isProf ? 'Professeur supprimé' : 'Étudiant supprimé')}
             {phase === 'error' && 'Suppression impossible'}
           </h2>
 

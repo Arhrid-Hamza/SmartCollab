@@ -14,7 +14,7 @@ import java.util.Map;
 
 @RestController
 @RequestMapping("/api/v1/admin")
-@PreAuthorize("hasRole('ADMIN')")
+@PreAuthorize("hasAnyRole('ADMIN', 'CAMPUS_ADMIN')")
 public class AdminUserController {
 
     private final UserGateway users;
@@ -29,7 +29,10 @@ public class AdminUserController {
         return Map.of("status", "OK", "service", "admin-service", "email", admin.email(), "role", admin.role());
     }
 
-    /** Tous les comptes (lus dans auth_db via auth-service) pour les tableaux de bord admin. */
+    /**
+     * Tous les comptes (lus dans auth_db via auth-service) pour les tableaux de bord admin.
+     * Un CAMPUS_ADMIN ne recoit que les etudiants / professeurs de son campus (filtre applique par auth-service).
+     */
     @GetMapping("/users")
     public List<UserDto> allUsers() {
         return users.listAll();

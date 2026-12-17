@@ -3,10 +3,13 @@ package com.smartcollab.auth.service;
 import com.smartcollab.auth.dto.InternalBatchItem;
 import com.smartcollab.auth.dto.InternalUserRequest;
 import com.smartcollab.auth.dto.UserDto;
+import com.smartcollab.auth.model.Campus;
 import com.smartcollab.auth.model.Role;
 import com.smartcollab.auth.model.User;
 import com.smartcollab.auth.repository.UserRepository;
 import org.springframework.http.HttpStatus;
+import org.springframework.security.core.Authentication;
+import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -21,6 +24,11 @@ import java.util.UUID;
  * Persistance des comptes (table users de auth_db). Appelé uniquement par admin-service
  * via /api/v1/internal/users (réservé au rôle ADMIN) : la logique métier (génération du matricule,
  * de l'email, du mot de passe, photos, fichiers .env) vit dans admin-service.
+ *
+ * Portee des appelants :
+ *  - ADMIN        : tous les comptes, tous les campus (comme avant) ;
+ *  - CAMPUS_ADMIN : uniquement les STUDENT / PROFESSOR de SON campus (lecture, creation, modification, suppression).
+ *    Verifie ici, cote donnees, avec le campus lu en base : meme un appel direct a l'API ne peut pas en sortir.
  */
 @Service
 @Transactional
@@ -38,17 +46,28 @@ public class UserAccountService {
 
     @Transactional(readOnly = true)
     public List<UserDto> list() {
-        return authService.getAllUsers();
+        User caller = caller();
+        if (!isCampusAdmin(caller)) {
+            return authService.getAllUsers();
+        }
+        return userRepository.findAll().stream()
+                .filter(u -> inScope(caller, u))
+                .map(authService::toDto)
+                .toList();
     }
 
     @Transactional(readOnly = true)
     public UserDto get(UUID id) {
-        return authService.toDto(find(id));
+        return authService.toDto(findInScope(id));
     }
 
     @Transactional(readOnly = true)
     public List<UserDto> getByIds(List<UUID> ids) {
-        return userRepository.findAllById(new HashSet<>(ids)).stream().map(authService::toDto).toList();
+        User caller = caller();
+        return userRepository.findAllById(new HashSet<>(ids)).stream()
+                .filter(u -> inScope(caller, u))
+                .map(authService::toDto)
+                .toList();
     }
 
     @Transactional(readOnly = true)
@@ -72,6 +91,17 @@ public class UserAccountService {
         if (r.role() == null) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Le rôle est requis");
         }
+        User caller = caller();
+        if (isCampusAdmin(caller)) {
+            // Un admin de campus ne cree que des etudiants / professeurs, dans son propre campus
+            if (r.role() != Role.STUDENT && r.role() != Role.PROFESSOR) {
+                throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Un administrateur de campus ne peut créer que des étudiants et des professeurs.");
+            }
+            requireOwnCampus(caller, r.campus());
+        }
+        if (r.role() == Role.CAMPUS_ADMIN) {
+            requireRealCampus(r.campus());
+        }
         User user = new User();
         user.setEmail(email);
         user.setPasswordHash(passwordEncoder.encode(r.password()));
@@ -80,21 +110,21 @@ public class UserAccountService {
     }
 
     public UserDto update(UUID id, InternalUserRequest r) {
-        return authService.toDto(userRepository.saveAndFlush(applyUpdate(find(id), r)));
+        return authService.toDto(userRepository.saveAndFlush(applyUpdate(findInScope(id), r)));
     }
 
     /** Tout ou rien : une seule transaction pour tous les éléments. */
     public List<UserDto> updateBatch(List<InternalBatchItem> items) {
         List<User> saved = new java.util.ArrayList<>();
         for (InternalBatchItem item : items) {
-            saved.add(userRepository.save(applyUpdate(find(item.id()), item.user())));
+            saved.add(userRepository.save(applyUpdate(findInScope(item.id()), item.user())));
         }
         userRepository.flush();
         return saved.stream().map(authService::toDto).toList();
     }
 
     public void delete(UUID id) {
-        User user = find(id);
+        User user = findInScope(id);
         if (user.getRole() == Role.ADMIN) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Un compte administrateur ne peut pas être supprimé.");
         }
@@ -111,6 +141,14 @@ public class UserAccountService {
         }
         if (r.role() != null && r.role() != user.getRole()) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Le rôle d'un compte ne peut pas être modifié par cette opération.");
+        }
+        User caller = caller();
+        if (isCampusAdmin(caller)) {
+            // Il ne peut pas deplacer un compte vers un autre campus
+            requireOwnCampus(caller, r.campus());
+        }
+        if (user.getRole() == Role.CAMPUS_ADMIN) {
+            requireRealCampus(r.campus());
         }
         apply(user, r);
         return user;
@@ -143,6 +181,50 @@ public class UserAccountService {
                     "L'adresse email doit obligatoirement se terminer par " + AuthService.REQUIRED_EMAIL_DOMAIN);
         }
         return clean;
+    }
+
+    // ------------------------------------------------------------------ portee (campus)
+
+    /** Compte authentifie de la requete en cours (pose par JwtAuthFilter), ou null. */
+    private static User caller() {
+        Authentication auth = SecurityContextHolder.getContext().getAuthentication();
+        return auth != null && auth.getPrincipal() instanceof User u ? u : null;
+    }
+
+    private static boolean isCampusAdmin(User caller) {
+        return caller != null && caller.getRole() == Role.CAMPUS_ADMIN;
+    }
+
+    /** Un CAMPUS_ADMIN ne voit que les STUDENT / PROFESSOR de son campus ; les autres appelants voient tout. */
+    private static boolean inScope(User caller, User target) {
+        if (!isCampusAdmin(caller)) {
+            return true;
+        }
+        return (target.getRole() == Role.STUDENT || target.getRole() == Role.PROFESSOR)
+                && caller.getCampus() != null
+                && caller.getCampus() != Campus.ALL
+                && caller.getCampus() == target.getCampus();
+    }
+
+    private static void requireOwnCampus(User caller, Campus requested) {
+        if (caller.getCampus() == null || caller.getCampus() == Campus.ALL || requested != caller.getCampus()) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Vous ne pouvez gérer que les comptes de votre campus.");
+        }
+    }
+
+    private static void requireRealCampus(Campus campus) {
+        if (campus == null || campus == Campus.ALL) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Un administrateur de campus doit être rattaché à un campus précis.");
+        }
+    }
+
+    /** Hors portee = meme reponse que "inexistant" (404) : on ne revele pas l'existence de comptes d'autres campus. */
+    private User findInScope(UUID id) {
+        User user = find(id);
+        if (!inScope(caller(), user)) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Utilisateur introuvable");
+        }
+        return user;
     }
 
     private User find(UUID id) {

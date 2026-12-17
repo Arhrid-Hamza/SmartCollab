@@ -7,12 +7,15 @@ import { AdminUserList } from '../components/AdminUserList';
 import { AdminStudentForm } from '../components/AdminStudentForm';
 import { AdminProfessorForm } from '../components/AdminProfessorForm';
 import MicroSlats from '../components/MicroSlats';
+import { useCampusScope } from '../components/useCampusScope';
 import { ShieldCheck } from 'lucide-react';
 
 const SEARCH_DELAY = 900; // ms : durée minimale de l'animation de recherche
 
 export const AdminDashboardPage = () => {
   const { user } = useAuth();
+  const { isCampusAdmin, campuses } = useCampusScope();
+  const myCampus = campuses[0]; // admin de campus : son seul campus
   const isAdmin = true; // ce frontend est réservé au rôle ADMIN
   // Admin : null = accueil, sinon { view, campus } = page liste (cartes d'accueil masquées)
   const [adminList, setAdminList] = useState(null);
@@ -42,11 +45,17 @@ export const AdminDashboardPage = () => {
   });
   const today = todayRaw.charAt(0).toUpperCase() + todayRaw.slice(1);
 
-  const roleInfo = {
-    title: 'Espace Administrateur',
-    desc: 'Vous gérez les comptes des étudiants et des professeurs, leurs accès et toute l’activité de la plateforme.',
-    icon: ShieldCheck,
-  };
+  const roleInfo = isCampusAdmin
+    ? {
+        title: `Administrateur du campus ${myCampus?.label ?? ''}`.trim(),
+        desc: `Vous gérez les étudiants et les professeurs de ${myCampus?.name ?? 'votre campus'} : comptes, accès et activité.`,
+        icon: ShieldCheck,
+      }
+    : {
+        title: 'Espace Administrateur',
+        desc: 'Vous gérez les comptes des étudiants et des professeurs, leurs accès et toute l’activité de la plateforme.',
+        icon: ShieldCheck,
+      };
   const Icon = roleInfo.icon;
 
   const fullName = `${user?.firstName ?? ''} ${user?.lastName ?? ''}`;

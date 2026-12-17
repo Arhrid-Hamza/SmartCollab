@@ -33,7 +33,9 @@ public class User {
     @Column(name = "last_name", nullable = false, length = 100)
     private String lastName;
 
+    // VARCHAR (et non enum MySQL natif) pour pouvoir ajouter des roles sans migration de colonne
     @Enumerated(EnumType.STRING)
+    @JdbcTypeCode(SqlTypes.VARCHAR)
     @Column(nullable = false, length = 30)
     private Role role;
 

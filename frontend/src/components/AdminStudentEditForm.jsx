@@ -19,6 +19,7 @@ import {
 } from 'lucide-react';
 import api, { assetUrl } from '../api/client';
 import { CAMPUSES, BACKEND_CAMPUS } from './AdminCampusPanel';
+import { useCampusScope } from './useCampusScope';
 import { preparePng, cleanName, cleanFree, cleanPhone, NIVEAUX, FILIERES_EMSI, inputClass, Field, FORM_GREEN as GREEN } from './AdminStudentForm';
 
 const shell =
@@ -35,6 +36,7 @@ const errorMessage = (err) => {
 
 // Page "Modifier l'étudiant" (admin) : photo, nom, prénom, filière, niveau, groupe et mot de passe
 export const AdminStudentEditForm = ({ student, onCancel, onSaved }) => {
+  const { campuses: allowedCampuses } = useCampusScope(); // admin de campus : seulement son campus
   const [lastName, setLastName] = useState(student.lastName || '');
   const [firstName, setFirstName] = useState(student.firstName || '');
   const [filiere, setFiliere] = useState(student.filiere || '');
@@ -298,7 +300,7 @@ export const AdminStudentEditForm = ({ student, onCancel, onSaved }) => {
                       {campusId || 'Choisir le campus…'}
                     </option>
                   )}
-                  {CAMPUSES.map((c) => (
+                  {allowedCampuses.map((c) => (
                     <option key={c.id} value={c.id}>
                       EMSI {c.label}
                     </option>
