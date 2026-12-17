@@ -172,6 +172,18 @@ public class ProjectService {
         } else if (p.getId() == null) {
             p.replaceMilestones(List.of());
         }
+        if (r.tasks() != null) {
+            // Tâches du projet : 0 à 20 libellés (courts), espaces normalisés, doublons ignorés (sans tenir compte de la casse)
+            if (r.tasks().size() > 20) throw bad("Un projet ne peut pas avoir plus de 20 tâches.");
+            var unique = new java.util.LinkedHashMap<String, String>();
+            for (String raw : r.tasks()) {
+                String task = raw == null ? "" : raw.trim().replaceAll("\\s+", " ");
+                if (task.isEmpty()) continue;
+                if (task.length() > 80) throw bad("Chaque tâche doit contenir 80 caractères maximum.");
+                unique.putIfAbsent(task.toLowerCase(java.util.Locale.ROOT), task);
+            }
+            p.replaceTasks(new java.util.ArrayList<>(unique.values()));
+        }
         p.setStatus(r.status() == null || r.status().isBlank() ? (p.getStatus() == null ? ProjectStatus.DRAFT : p.getStatus()) : parseStatus(r.status()));
     }
 
@@ -195,6 +207,6 @@ public class ProjectService {
                 .toList(), p.getMilestones().stream()
                 .sorted(java.util.Comparator.comparingInt(ProjectMilestone::getPosition))
                 .map(m -> new com.smartcollab.prof.dto.MilestoneDto(m.getId(), m.getTitle(), m.getPosition()))
-                .toList(), p.getDescriptionPdfName());
+                .toList(), p.getDescriptionPdfName(), List.copyOf(p.getTasks()));
     }
 }

@@ -208,7 +208,8 @@ public class ApplicationService {
                 p.getMinTeamSize(), p.getMaxTeamSize(), p.getAcademicYear(), p.getSubmissionDeadline(), p.getCreatedAt(), p.getUpdatedAt(),
                 p.getRequirements().stream().map(r -> new com.smartcollab.prof.dto.RequirementDto(r.getSkillId())).toList(),
                 p.getMilestones().stream().sorted(java.util.Comparator.comparingInt(com.smartcollab.prof.model.ProjectMilestone::getPosition))
-                        .map(m -> new MilestoneDto(m.getId(), m.getTitle(), m.getPosition())).toList(), p.getDescriptionPdfName());
+                        .map(m -> new MilestoneDto(m.getId(), m.getTitle(), m.getPosition())).toList(), p.getDescriptionPdfName(),
+                java.util.List.copyOf(p.getTasks()));
     }
     private ResponseStatusException bad(String message) { return new ResponseStatusException(HttpStatus.BAD_REQUEST, message); }
     private ResponseStatusException missing(String message) { return new ResponseStatusException(HttpStatus.NOT_FOUND, message); }

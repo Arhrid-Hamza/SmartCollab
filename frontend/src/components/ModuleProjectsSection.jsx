@@ -6,6 +6,7 @@ import { useAuth } from '../context/AuthContext';
 import Counter from './Counter';
 import Folder from './Folder';
 import FoldText from './FoldText';
+import ProjectWelcome from './ProjectWelcome';
 import ProjectGroupsCard from './ProjectGroupsCard';
 import ScrollHint from './ScrollHint';
 import appLogo from '../assets/emsicollab-logo.png';
@@ -81,21 +82,6 @@ const Paper = ({ title, hue, children }) => (
 );
 
 // Vue d'un projet : seulement le titre (gras, centré) et un dossier avec 3 papiers (Description, Règles, Compétences)
-// Espace du projet choisi (étudiant déjà dans un groupe) : simple « Welcome » pour le moment, le design viendra ensuite
-const Welcome = ({ hue }) => (
-  <div className="flex w-full items-center justify-center" style={{ minHeight: '60vh' }}>
-    <motion.h1
-      initial={{ opacity: 0, y: 18 }}
-      animate={{ opacity: 1, y: 0 }}
-      transition={{ duration: 0.6, ease: [0.22, 1, 0.36, 1] }}
-      className="m-0 text-center font-extrabold"
-      style={{ fontSize: 'clamp(38px, 6vw, 72px)', color: `hsl(${hue} 70% 16%)` }}
-    >
-      Welcome
-    </motion.h1>
-  </div>
-);
-
 const ProjectDetail = ({ project, hue, skills, onOpenPdf }) => {
   const color = `hsl(${hue} 68% 30%)`; // même couleur que la navbar / la carte du professeur
   const catalog = useMemo(() => new Map(skills.map((skill) => [skill.id, skill])), [skills]);
@@ -239,8 +225,8 @@ const ProjectDetail = ({ project, hue, skills, onOpenPdf }) => {
         </>
       )}
 
-      {/* Déjà dans un groupe : « Welcome » pour le moment (le design du projet sera ajouté plus tard) */}
-      {membership === 'member' && <Welcome hue={hue} />}
+      {/* Déjà dans un groupe : espace du projet (leader : message de bienvenue animé ; membre : page fermée) */}
+      {membership === 'member' && <ProjectWelcome hue={hue} project={project} />}
     </div>
   );
 };
@@ -253,7 +239,7 @@ export const ModuleProjectsSection = ({ professorId, moduleName, hue = 152, sele
   const [projects, setProjects] = useState([]);
   const [skills, setSkills] = useState([]);
   const [pdfError, setPdfError] = useState('');
-  const [inTeam, setInTeam] = useState(false); // l'étudiant a déjà un groupe dans un des projets de ce professeur
+  const [teamProject, setTeamProject] = useState(null); // projet (de ce professeur) dans lequel l'étudiant a déjà un groupe
 
   useEffect(() => {
     let alive = true;
@@ -272,7 +258,7 @@ export const ModuleProjectsSection = ({ professorId, moduleName, hue = 152, sele
         // Déjà dans un groupe (lu côté serveur → survit à la déconnexion) : plus de tableau des projets
         const lists = await Promise.all(mine.map((p) => api.get(`/students/projects/${p.id}/teams`).then((r) => r.data || []).catch(() => [])));
         if (!alive) return;
-        setInTeam(lists.some((list) => list.some((t) => (t.memberIds || []).includes(user?.id))));
+        setTeamProject(mine.find((_, i) => lists[i].some((t) => (t.memberIds || []).includes(user?.id))) || null);
         setAllowed(ok);
         setProjects(mine);
         setState('ready');
@@ -321,7 +307,7 @@ export const ModuleProjectsSection = ({ professorId, moduleName, hue = 152, sele
     </motion.section>
   );
 
-  if (state === 'ready' && inTeam) return <Welcome hue={hue} />;
+  if (state === 'ready' && teamProject) return <ProjectWelcome hue={hue} project={teamProject} />;
   if (state === 'loading') return <div className="space-y-4">{header}<p className="rounded-xl border border-slate-200 bg-white p-6 text-sm text-slate-500">Chargement des projets…</p></div>;
   if (state === 'error') return <div className="space-y-4">{header}<p role="alert" className="rounded-xl bg-red-50 p-3 text-sm text-red-700">Les projets sont momentanément indisponibles.</p></div>;
 

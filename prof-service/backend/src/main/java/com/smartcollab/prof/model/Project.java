@@ -63,6 +63,13 @@ public class Project {
     @OrderBy("position ASC")
     private List<ProjectMilestone> milestones = new ArrayList<>();
 
+    /** Tâches / domaines du projet (Frontend, Backend, DevOps, Architecture… ou libellés libres), dans l'ordre choisi par le professeur. */
+    @ElementCollection
+    @CollectionTable(name = "project_tasks", joinColumns = @JoinColumn(name = "project_id"))
+    @OrderColumn(name = "position")
+    @Column(name = "title", nullable = false, length = 80)
+    private List<String> tasks = new ArrayList<>();
+
     @OneToMany(mappedBy = "project", cascade = CascadeType.ALL, orphanRemoval = true)
     private List<ProjectApplication> applications = new ArrayList<>();
 
@@ -122,6 +129,11 @@ public class Project {
         }
         requirements.clear();
         requirements.addAll(replacement);
+    }
+    public List<String> getTasks() { return tasks; }
+    public void replaceTasks(List<String> next) {
+        tasks.clear();
+        if (next != null) tasks.addAll(next);
     }
     public List<ProjectMilestone> getMilestones() { return milestones; }
     public void replaceMilestones(List<ProjectMilestone> next) {

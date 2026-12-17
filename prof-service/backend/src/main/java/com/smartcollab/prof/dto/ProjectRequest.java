@@ -13,5 +13,6 @@ public record ProjectRequest(
         String academicYear,
         LocalDateTime submissionDeadline,
         List<RequirementRequest> requirements,
-        List<MilestoneRequest> milestones
+        List<MilestoneRequest> milestones,
+        List<String> tasks
 ) {}

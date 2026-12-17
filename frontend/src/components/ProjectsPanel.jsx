@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { FolderKanban, Plus, Pencil, Trash2, X, Code2, Search, ListFilter, RotateCcw, UploadCloud, ListChecks, Activity } from 'lucide-react';
+import { FolderKanban, Plus, Pencil, Trash2, X, Code2, Search, ListFilter, RotateCcw, UploadCloud, ListChecks, Activity, ListTodo, Check } from 'lucide-react';
 import { ProjectTeamsList } from './ProjectTeamsList';
 import api from '../api/client';
 import { confirmAction, showToast } from '../lib/alerts';
@@ -21,6 +21,10 @@ const currentYear = () => {
 };
 const EMPTY = { title: '', description: '', status: 'DRAFT', minTeamSize: 1, maxTeamSize: 3, academicYear: currentYear(), submissionDeadline: '' };
 const EMPTY_REQUIREMENT = { skillId: '' };
+// Tâches prêtes à cocher ; le professeur peut aussi saisir ses propres tâches (1 ou plusieurs)
+const TASK_PRESETS = ['Frontend', 'Backend', 'DevOps', 'Architecture', 'Base de données', 'Tests', 'UI/UX', 'Sécurité'];
+const MAX_TASKS = 20;
+const sameTask = (a, b) => a.trim().toLowerCase() === b.trim().toLowerCase();
 
 const errorText = (err) => safeErrorMessage(err, 'Impossible de communiquer avec le service professeur. Réessayez dans quelques instants.');
 
@@ -36,6 +40,7 @@ export const ProjectsPanel = ({ onProjectsChange, onTrack, compact = false }) =>
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState('ALL');
   const [categoryFilter, setCategoryFilter] = useState('ALL');
+  const [taskDraft, setTaskDraft] = useState('');
 
   useEffect(() => {
     api.get('/skills').then((res) => setSkills(res.data)).catch(() => setError('Le catalogue des compétences est indisponible.'));
@@ -58,11 +63,13 @@ export const ProjectsPanel = ({ onProjectsChange, onTrack, compact = false }) =>
   const openNew = () => {
     setError('');
     setDescriptionPdf(null);
-    setForm({ ...EMPTY, requirements: [{ ...EMPTY_REQUIREMENT }], milestones: [] });
+    setTaskDraft('');
+    setForm({ ...EMPTY, requirements: [{ ...EMPTY_REQUIREMENT }], milestones: [], tasks: [] });
   };
   const openEdit = (p) => {
     setError('');
     setDescriptionPdf(null);
+    setTaskDraft('');
     setForm({
       id: p.id,
       title: p.title,
@@ -75,9 +82,27 @@ export const ProjectsPanel = ({ onProjectsChange, onTrack, compact = false }) =>
       submissionDeadline: p.submissionDeadline ? p.submissionDeadline.slice(0, 16) : '',
       requirements: (p.requirements || []).map((requirement) => ({ skillId: requirement.skillId || '' })),
       milestones: (p.milestones || []).map((milestone) => ({ ...milestone })),
+      tasks: [...(p.tasks || [])],
     });
   };
   const set = (key) => (e) => setForm((f) => ({ ...f, [key]: e.target.value }));
+
+  // Tâches du projet : cocher une tâche prête, ou en saisir une autre
+  const addTask = (label) => {
+    const task = label.trim().replace(/\s+/g, ' ');
+    if (!task) return;
+    setForm((f) => {
+      const current = f.tasks || [];
+      if (current.some((t) => sameTask(t, task)) || current.length >= MAX_TASKS) return f;
+      return { ...f, tasks: [...current, task] };
+    });
+  };
+  const removeTask = (label) => setForm((f) => ({ ...f, tasks: (f.tasks || []).filter((t) => !sameTask(t, label)) }));
+  const toggleTask = (label) => ((form.tasks || []).some((t) => sameTask(t, label)) ? removeTask(label) : addTask(label));
+  const submitTaskDraft = () => {
+    addTask(taskDraft);
+    setTaskDraft('');
+  };
 
   const submit = async (e) => {
     e.preventDefault();
@@ -101,6 +126,7 @@ export const ProjectsPanel = ({ onProjectsChange, onTrack, compact = false }) =>
       submissionDeadline: form.submissionDeadline || null,
       requirements,
       milestones: (form.milestones || []).map((milestone) => ({ id: milestone.id, title: milestone.title })),
+      tasks: form.tasks || [],
     };
     try {
       const payload = new FormData();
@@ -219,6 +245,52 @@ export const ProjectsPanel = ({ onProjectsChange, onTrack, compact = false }) =>
             {(form.milestones || []).length === 0 && <p className="text-xs text-slate-500">Aucune étape ajoutée.</p>}
             <div className="space-y-2">{(form.milestones || []).map((milestone, index) => <div key={milestone.id} className="flex items-center gap-2"><span className="grid h-8 w-8 shrink-0 place-items-center rounded-full bg-indigo-100 text-xs font-bold text-indigo-800">{index + 1}</span><input className={inputCls} value={milestone.title} maxLength={160} placeholder="Ex. Maquettes UML" onChange={(e) => setForm((f) => ({ ...f, milestones: f.milestones.map((item, i) => i === index ? { ...item, title: e.target.value } : item) }))} required /><button type="button" onClick={() => setForm((f) => ({ ...f, milestones: f.milestones.filter((_, i) => i !== index) }))} className="grid h-10 w-10 shrink-0 place-items-center rounded-lg text-slate-400 hover:bg-red-50 hover:text-red-600" aria-label="Supprimer cette étape"><Trash2 className="h-4 w-4" /></button></div>)}</div>
           </div>
+          <div className="space-y-3 rounded-xl border border-amber-100 bg-amber-50/50 p-4">
+            <div>
+              <span className="flex items-center gap-2 text-sm font-semibold text-slate-800"><ListTodo className="h-4 w-4 text-amber-700" />Tâches du projet</span>
+              <span className="mt-1 block text-xs text-slate-500">Cochez les tâches à réaliser (une ou plusieurs) ou ajoutez les vôtres : Frontend, Backend, DevOps, Architecture…</span>
+            </div>
+            <div className="flex flex-wrap gap-2" role="group" aria-label="Tâches prêtes à l’emploi">
+              {TASK_PRESETS.map((label) => {
+                const on = (form.tasks || []).some((t) => sameTask(t, label));
+                return (
+                  <button
+                    key={label}
+                    type="button"
+                    onClick={() => toggleTask(label)}
+                    aria-pressed={on}
+                    className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs font-semibold transition-colors ${on ? 'border-amber-500 bg-amber-500 text-white shadow-sm' : 'border-amber-200 bg-white text-amber-900 hover:bg-amber-100'}`}
+                  >
+                    {on ? <Check className="h-3.5 w-3.5" /> : <Plus className="h-3.5 w-3.5" />}
+                    {label}
+                  </button>
+                );
+              })}
+            </div>
+            <div className="flex items-center gap-2">
+              <input
+                className={inputCls}
+                value={taskDraft}
+                maxLength={80}
+                placeholder="Autre tâche… (ex. Déploiement, Documentation)"
+                onChange={(e) => setTaskDraft(e.target.value)}
+                onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); submitTaskDraft(); } }}
+              />
+              <button type="button" onClick={submitTaskDraft} disabled={!taskDraft.trim()} className="inline-flex shrink-0 items-center gap-1 rounded-full border border-amber-200 bg-white px-3 py-2 text-xs font-semibold text-amber-900 hover:bg-amber-100 disabled:opacity-40"><Plus className="h-3.5 w-3.5" /> Ajouter</button>
+            </div>
+            {(form.tasks || []).length === 0 ? (
+              <p className="text-xs text-slate-500">Aucune tâche choisie.</p>
+            ) : (
+              <ul className="flex flex-wrap gap-2" aria-label="Tâches choisies">
+                {(form.tasks || []).map((task) => (
+                  <li key={task} className="inline-flex items-center gap-1 rounded-full border border-amber-300 bg-white py-1 pl-3 pr-1 text-xs font-semibold text-amber-900">
+                    {task}
+                    <button type="button" onClick={() => removeTask(task)} aria-label={`Retirer la tâche ${task}`} className="grid h-5 w-5 place-items-center rounded-full text-amber-700 hover:bg-red-50 hover:text-red-600"><X className="h-3 w-3" /></button>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
           <label className="block text-xs font-medium text-slate-600">
             Description, contexte et livrables attendus
             <textarea className={inputCls} rows={4} value={form.description} onChange={set('description')} maxLength={10000} placeholder="Présentez le contexte, les objectifs, les livrables et les compétences utiles au projet…" />
@@ -295,6 +367,7 @@ export const ProjectsPanel = ({ onProjectsChange, onTrack, compact = false }) =>
               {p.description && <p className="text-xs text-slate-600 whitespace-pre-line line-clamp-3">{p.description}</p>}
               {p.descriptionPdfName && <p className="text-xs font-medium text-emerald-800">PDF joint : {p.descriptionPdfName}</p>}
               {p.requirements?.length > 0 && <div className="flex flex-wrap gap-1.5">{p.requirements.map((requirement) => { const skill = skills.find((candidate) => candidate.id === requirement.skillId); return <span key={requirement.skillId} className="rounded-full border border-emerald-100 bg-emerald-50 px-2.5 py-1 text-[10px] font-semibold text-emerald-800">{skill?.name || 'Compétence'}</span>; })}</div>}
+              {p.tasks?.length > 0 && <div className="flex flex-wrap items-center gap-1.5"><span className="text-[10px] font-semibold uppercase tracking-wide text-slate-400">Tâches</span>{p.tasks.map((task) => <span key={task} className="rounded-full border border-amber-200 bg-amber-50 px-2.5 py-1 text-[10px] font-semibold text-amber-900">{task}</span>)}</div>}
               {p.milestones?.length > 0 && <p className="text-xs text-slate-500">{p.milestones.length} étape{p.milestones.length > 1 ? 's' : ''} : {p.milestones.map((milestone) => milestone.title).join(' · ')}</p>}
               {['PUBLISHED', 'ASSIGNED', 'COMPLETED'].includes(p.status) && <ProjectTeamsList project={p} />}
               <div className="flex flex-wrap items-center gap-2 pt-1">
