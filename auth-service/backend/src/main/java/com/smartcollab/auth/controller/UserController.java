@@ -69,7 +69,7 @@ public class UserController {
                 .sorted(java.util.Comparator
                         .comparing((User u) -> nullToEmpty(u.getLastName()).toLowerCase())
                         .thenComparing(u -> nullToEmpty(u.getFirstName()).toLowerCase()))
-                .map(other -> new ClassmateDto(other.getId(), other.getFirstName(), other.getLastName(), other.getStudentIdentifier()))
+                .map(other -> new ClassmateDto(other.getId(), other.getFirstName(), other.getLastName(), other.getStudentIdentifier(), other.getAvatarUrl()))
                 .toList();
     }
 

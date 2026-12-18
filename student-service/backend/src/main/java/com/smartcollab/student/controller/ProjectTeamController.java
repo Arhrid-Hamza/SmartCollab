@@ -1,7 +1,10 @@
 package com.smartcollab.student.controller;
 
+import com.smartcollab.student.dto.GithubLinkDto;
 import com.smartcollab.student.dto.ProjectTeamDto;
 import com.smartcollab.student.dto.ProjectTeamRequest;
+import com.smartcollab.student.dto.TeamSetupRequest;
+import com.smartcollab.student.dto.TeamTaskDto;
 import com.smartcollab.student.security.AuthenticatedUser;
 import com.smartcollab.student.service.ProjectTeamService;
 import org.springframework.http.HttpStatus;
@@ -45,6 +48,41 @@ public class ProjectTeamController {
                                  Authentication authentication,
                                  @RequestBody ProjectTeamRequest request) {
         return service.create(projectId, me.userId(), request, (String) authentication.getCredentials());
+    }
+
+    /** Vérifie un lien GitHub (format strict + dépôt public) sans l'enregistrer : sert à activer le bouton « Next ». */
+    @PostMapping("/github/check")
+    @PreAuthorize("hasRole('STUDENT')")
+    public GithubLinkDto checkGithub(@PathVariable UUID projectId, @RequestParam(required = false) UUID teamId,
+                                     @RequestBody GithubLinkDto body) {
+        return new GithubLinkDto(service.checkGithub(body == null ? null : body.url(), teamId));
+    }
+
+    /** Enregistre le lien GitHub du groupe (leader uniquement, revalidé côté serveur). */
+    @PutMapping("/{teamId}/github")
+    @PreAuthorize("hasRole('STUDENT')")
+    public ProjectTeamDto saveGithub(@PathVariable UUID projectId, @PathVariable UUID teamId,
+                                     @AuthenticationPrincipal AuthenticatedUser me,
+                                     @RequestBody GithubLinkDto body) {
+        return service.saveGithub(projectId, teamId, me.userId(), body == null ? null : body.url());
+    }
+
+    /** « Terminer » : enregistre le lien GitHub et la répartition des tâches (leader uniquement, tout est revalidé côté serveur). */
+    @PutMapping("/{teamId}/setup")
+    @PreAuthorize("hasRole('STUDENT')")
+    public ProjectTeamDto saveSetup(@PathVariable UUID projectId, @PathVariable UUID teamId,
+                                    @AuthenticationPrincipal AuthenticatedUser me,
+                                    Authentication authentication,
+                                    @RequestBody TeamSetupRequest body) {
+        return service.saveSetup(projectId, teamId, me.userId(), body, (String) authentication.getCredentials());
+    }
+
+    /** Tâches de chaque membre du groupe (visibles par les membres du groupe). */
+    @GetMapping("/{teamId}/tasks")
+    @PreAuthorize("hasRole('STUDENT')")
+    public List<TeamTaskDto> tasks(@PathVariable UUID projectId, @PathVariable UUID teamId,
+                                   @AuthenticationPrincipal AuthenticatedUser me) {
+        return service.tasksOf(projectId, teamId, me.userId());
     }
 
     @DeleteMapping("/{teamId}")

@@ -65,6 +65,10 @@ public class ProjectTeam {
     @Column(name = "leader_last_name", length = 100)
     private String leaderLastName;
 
+    /** Lien du dépôt GitHub du groupe (https://github.com/owner/repo), validé : format strict + dépôt public. */
+    @Column(name = "github_url", length = 255)
+    private String githubUrl;
+
     public ProjectTeam() {
     }
 
@@ -95,6 +99,8 @@ public class ProjectTeam {
         this.groupe = groupe;
     }
     public void setProjectTitle(String projectTitle) { this.projectTitle = projectTitle; }
+    public String getGithubUrl() { return githubUrl; }
+    public void setGithubUrl(String githubUrl) { this.githubUrl = githubUrl; }
     public String getLeaderFirstName() { return leaderFirstName; }
     public String getLeaderLastName() { return leaderLastName; }
     public void setLeaderName(String firstName, String lastName) {
