@@ -9,5 +9,6 @@ import java.util.UUID;
 
 public interface TeamTaskRepository extends JpaRepository<TeamTask, TeamTaskId> {
     List<TeamTask> findByTeamIdOrderByPositionAsc(UUID teamId);
+    List<TeamTask> findByTeamIdAndUserIdOrderByPositionAsc(UUID teamId, UUID userId);
     void deleteByTeamId(UUID teamId);
 }

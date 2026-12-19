@@ -1,0 +1,263 @@
+import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { motion } from 'motion/react';
+import { Inbox } from 'lucide-react';
+import api, { assetUrl } from '../api/client';
+import { useAuth } from '../context/AuthContext';
+import ContextMeter from './ContextMeter';
+import TasksFlow from './TasksFlow';
+import appLogo from '../assets/emsicollab-logo.png';
+
+/**
+ * Zone de travail du projet, identique pour le leader et pour les membres du groupe.
+ * En haut au centre : « État d'avancement du projet » (tout le groupe), avec une ligne par membre.
+ * Pour l'instant tout est à 0 % : le calcul de l'avancement sera branché plus tard (voir `progressOf`).
+ */
+
+// Couleur « aléatoire » mais fixe pour un étudiant : calculée depuis son identifiant, donc la même à chaque connexion.
+const colorFor = (id) => {
+  let h = 0;
+  for (const ch of String(id)) h = (h * 31 + ch.charCodeAt(0)) >>> 0;
+  return `hsl(${(h * 137.508) % 360} 72% 62%)`;
+};
+
+// Avancement (en %) de chaque étudiant : à brancher sur la logique de calcul plus tard.
+const progressOf = () => 0;
+
+// Cartes noires dégradées vers le gris, même teinte de base que la carte d'avancement (#19191b)
+const CARD = {
+  background: 'linear-gradient(150deg, #0e0e10 0%, #19191b 38%, #2c2d31 100%)',
+  boxShadow: '0 0 0 1px rgba(255,255,255,0.06), 0 2px 3px #0000000a, 0 10px 24px -10px #00000050',
+  color: '#fafafa',
+};
+
+// Bandeau du titre : fait partie de la même carte, séparé du corps par un filet
+const HEAD = {
+  background: 'rgba(255,255,255,0.045)',
+  borderBottom: '1px solid rgba(255,255,255,0.09)',
+};
+
+const initialsOf = (m) => `${(m?.firstName || '?')[0] || ''}${(m?.lastName || '')[0] || ''}`.toUpperCase();
+
+const ProfAvatar = ({ prof, size = 52 }) => (
+  <span
+    className="flex flex-shrink-0 items-center justify-center overflow-hidden rounded-full bg-white/15 font-bold text-white"
+    style={{ width: size, height: size, fontSize: size / 2.8, border: '2px solid rgba(255,255,255,0.5)' }}
+  >
+    {prof?.avatarUrl ? <img src={assetUrl(prof.avatarUrl)} alt="" draggable={false} className="h-full w-full object-cover" /> : initialsOf(prof)}
+  </span>
+);
+
+// Logo SmartCollab en blanc (le PNG sert de masque, la couleur vient de background)
+const WhiteLogo = ({ size = 64 }) => (
+  <span
+    role="img"
+    aria-label="SmartCollab"
+    style={{
+      display: 'block',
+      width: size,
+      height: size,
+      backgroundColor: '#fff',
+      WebkitMaskImage: `url(${appLogo})`,
+      maskImage: `url(${appLogo})`,
+      WebkitMaskSize: 'contain',
+      maskSize: 'contain',
+      WebkitMaskRepeat: 'no-repeat',
+      maskRepeat: 'no-repeat',
+      WebkitMaskPosition: 'center',
+      maskPosition: 'center',
+    }}
+  />
+);
+
+const nameOf = (m) => `${m?.firstName ?? ''} ${m?.lastName ?? ''}`.trim() || 'Membre';
+
+const ProjectWorkspace = ({ project }) => {
+  const { user } = useAuth();
+  const [members, setMembers] = useState(null);
+  const [teamId, setTeamId] = useState(null);
+  const [prof, setProf] = useState(null);
+  const box = useRef(null);
+  const applied = useRef({ x: 0, y: 0 });
+  const wide = useRef(null);
+  const [bleed, setBleed] = useState(null); // cartes pleine largeur de l'écran (sortent du conteneur centré de la page)
+  const [offset, setOffset] = useState(null); // décalage pour aligner la carte sur le pill nav de la barre du haut
+
+  // Aligne la carte sur le centre du pill nav (celui-ci n'est pas exactement au centre de la page) et la remonte
+  // juste sous la barre. Mesure refaite au redimensionnement et pendant l'intro du pill nav.
+  useLayoutEffect(() => {
+    const measure = () => {
+      const el = box.current;
+      if (!el) return;
+      const pill = document.querySelector('[data-module-nav]');
+      const r = el.getBoundingClientRect();
+      const baseCenter = r.left + r.width / 2 - applied.current.x;
+      const baseTop = r.top - applied.current.y;
+      let next = { x: 0, y: -28 };
+      if (pill) {
+        const p = pill.getBoundingClientRect();
+        next = { x: Math.round(p.left + p.width / 2 - baseCenter), y: Math.round(p.bottom + 26 - baseTop) };
+      }
+      if (wide.current) {
+        const w = wide.current.getBoundingClientRect();
+        const full = document.documentElement.clientWidth; // sans la barre de défilement
+        const b = { left: Math.round(-(w.left - (wide.current.dataset.bx ? Number(wide.current.dataset.bx) : 0))), width: full };
+        wide.current.dataset.bx = String(b.left);
+        setBleed((cur) => (cur && cur.left === b.left && cur.width === b.width ? cur : b));
+      }
+      applied.current = next;
+      setOffset((cur) => (cur && cur.x === next.x && cur.y === next.y ? cur : next));
+    };
+    measure();
+    const timers = [setTimeout(measure, 300), setTimeout(measure, 900)];
+    window.addEventListener('resize', measure);
+    return () => {
+      timers.forEach(clearTimeout);
+      window.removeEventListener('resize', measure);
+    };
+  }, []);
+
+  useEffect(() => {
+    let alive = true;
+    (async () => {
+      try {
+        const teams = await api.get(`/students/projects/${project.id}/teams`);
+        const mine = (teams.data || []).find((t) => (t.memberIds || []).includes(user?.id));
+        if (alive) setTeamId(mine?.id || null);
+        const ids = mine?.memberIds || [user?.id];
+        const mates = await api.get('/users/me/classmates').catch(() => ({ data: [] }));
+        const byId = new Map((mates.data || []).map((c) => [c.id, c]));
+        const list = ids
+          .map((id) => (id === user?.id ? { id, firstName: user.firstName, lastName: user.lastName } : byId.get(id)))
+          .filter(Boolean)
+          .sort((a, b) => (b.id === mine?.leaderId) - (a.id === mine?.leaderId)); // le leader en premier
+        if (alive) setMembers(list);
+      } catch {
+        if (alive) setMembers([{ id: user?.id, firstName: user?.firstName, lastName: user?.lastName }]);
+      }
+    })();
+    return () => {
+      alive = false;
+    };
+  }, [project.id, user?.id]);
+
+  // Professeur du projet (photo + nom)
+  useEffect(() => {
+    let alive = true;
+    api
+      .get('/users/me/professors')
+      .then((res) => {
+        const same = (a, b) => String(a || '').toLowerCase() === String(b || '').toLowerCase();
+        const found = (res.data || []).find((p) => same(p.id, project.professorId));
+        if (alive) setProf(found || null);
+      })
+      .catch(() => {});
+    return () => {
+      alive = false;
+    };
+  }, [project.id, project.professorId]);
+
+  const items = (members || []).map((m) => ({ label: nameOf(m), tokens: progressOf(m), color: colorFor(m.id) }));
+
+  const ready = !!members && !!offset;
+  // même apparition que la carte d'avancement : fondu + zoom depuis le centre, tout en même temps
+  const appear = {
+    initial: { opacity: 0, scale: 0.55, filter: 'blur(10px)' },
+    animate: { opacity: 1, scale: 1, filter: 'blur(0px)' },
+    transition: { type: 'spring', stiffness: 220, damping: 22, opacity: { duration: 0.35 }, filter: { duration: 0.4 } },
+  };
+
+  // Les deux cartes arrivent après la carte d'avancement, avec un décalage, depuis la gauche (de rien : fondu + zoom + flou)
+  const slideIn = (delay) => ({
+    initial: { opacity: 0, x: -140, scale: 0.6, filter: 'blur(10px)' },
+    animate: { opacity: 1, x: 0, scale: 1, filter: 'blur(0px)' },
+    transition: { type: 'spring', stiffness: 170, damping: 22, delay, opacity: { duration: 0.4, delay }, filter: { duration: 0.45, delay } },
+  });
+
+  return (
+    <div className="w-full px-4" data-project-workspace="">
+      {/* Carte d'avancement : alignée sur le pill nav ; hauteur fixe pour que son ouverture ne déplace pas les deux cartes */}
+      <div
+        ref={box}
+        className="relative z-20 flex items-start justify-center"
+        style={{ height: 56, transform: offset ? `translate(${offset.x}px, ${offset.y}px)` : undefined }}
+      >
+        {ready && (
+          <motion.div {...appear} style={{ transformOrigin: '50% 50%', maxWidth: '100%' }}>
+            <ContextMeter
+              title="État d'avancement du projet"
+              compactLabel="État d'avancement du projet"
+              compactWidth={310}
+              remainingLabel="Reste à réaliser"
+              formatValue={(n) => `${n} %`}
+              limit={100}
+              segments={48}
+              items={items}
+              showRemaining
+              surfaceColor="#19191b"
+              color="#fafafa"
+              duration={360}
+              width={380}
+              radius={22}
+            />
+          </motion.div>
+        )}
+      </div>
+
+      {/* Deux grandes cartes sur les côtés (pleine largeur de l'écran) ; le centre reste libre pour l'ouverture de la carte d'avancement */}
+      <div
+        ref={wide}
+        className="grid items-start gap-5 lg:grid-cols-[minmax(0,1fr)_440px_minmax(0,1fr)]"
+        style={{ marginTop: -5, ...(bleed ? { marginLeft: bleed.left, width: bleed.width, paddingInline: 40 } : null) }}
+      >
+        {ready && (
+          <motion.section {...slideIn(0.5)} aria-label="Liste des tâches" className="overflow-hidden rounded-[22px]" style={{ ...CARD, transformOrigin: '50% 50%' }}>
+            <header className="flex min-h-[56px] items-center justify-center px-6 py-3" style={HEAD}>
+              <h2 className="m-0 text-center text-base font-bold text-white">Liste des tâches</h2>
+            </header>
+            <TasksFlow projectId={project.id} teamId={teamId} />
+          </motion.section>
+        )}
+        <div className="hidden lg:block" aria-hidden="true" />
+        {ready && (
+          <motion.section {...slideIn(0.75)} aria-label="Ressources et annonces du professeur" className="overflow-hidden rounded-[22px]" style={{ ...CARD, transformOrigin: '50% 50%' }}>
+            <header className="flex min-h-[56px] items-center justify-center px-6 py-3" style={HEAD}>
+              <h2 className="m-0 mx-auto max-w-md text-center text-base font-bold leading-snug text-white">
+                Ressources et annonces du professeur
+              </h2>
+            </header>
+            <div className="flex min-h-[316px]">
+              {/* Colonne de gauche : professeur (photo + nom), nom du groupe, logo en bas */}
+              <aside className="flex w-[230px] flex-shrink-0 flex-col p-4" style={{ borderRight: '1px solid rgba(255,255,255,0.1)' }}>
+                <div className="flex items-center gap-3">
+                  <ProfAvatar prof={prof} />
+                  <span
+                    className="min-w-0 flex-1 truncate text-sm font-semibold leading-tight text-white"
+                    title={prof ? `${prof.firstName ?? ''} ${prof.lastName ?? ''}`.trim() : 'Professeur'}
+                  >
+                    {prof ? `${prof.firstName ?? ''} ${prof.lastName ?? ''}`.trim() : 'Professeur'}
+                  </span>
+                </div>
+                <div className="my-4" style={{ height: 1, background: 'rgba(255,255,255,0.12)' }} />
+                <p className="m-0 text-[11px] uppercase tracking-wide text-white/50">Groupe</p>
+                <p className="m-0 mt-1 break-words text-sm font-semibold text-white">{user?.groupe || '—'}</p>
+                <div className="mt-auto flex justify-center pt-4">
+                  <WhiteLogo size={64} />
+                </div>
+              </aside>
+              {/* Messages et ressources du professeur */}
+              <div className="flex flex-1 flex-col items-center justify-center gap-2 p-6 text-center">
+                <Inbox className="h-7 w-7 text-white/35" strokeWidth={1.6} aria-hidden="true" />
+                <p className="m-0 text-sm font-semibold text-white/75">Aucun message pour le moment</p>
+                <p className="m-0 max-w-[220px] text-xs leading-relaxed text-white/45">
+                  Les annonces et les ressources de votre professeur apparaîtront ici.
+                </p>
+              </div>
+            </div>
+          </motion.section>
+        )}
+      </div>
+    </div>
+  );
+};
+
+export default ProjectWorkspace;

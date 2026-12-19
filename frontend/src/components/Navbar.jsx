@@ -159,7 +159,7 @@ export const Navbar = ({ onBack, onHome, moduleNav, hideSearch = false, search =
         center={
           moduleNav ? (
             // Page d'un module : pill nav au centre (logo SmartCollab + Cours / Projet / TPs)
-            <div className="flex">
+            <div className="flex" data-module-nav="">
             <PillNav
               logo={appLogo}
               logoAlt="SmartCollab"

@@ -1,6 +1,9 @@
 package com.smartcollab.student.controller;
 
 import com.smartcollab.student.dto.GithubLinkDto;
+import com.smartcollab.student.dto.MiniStatusRequest;
+import com.smartcollab.student.dto.MiniTasksRequest;
+import com.smartcollab.student.dto.MyTasksDto;
 import com.smartcollab.student.dto.ProjectTeamDto;
 import com.smartcollab.student.dto.ProjectTeamRequest;
 import com.smartcollab.student.dto.TeamSetupRequest;
@@ -83,6 +86,32 @@ public class ProjectTeamController {
     public List<TeamTaskDto> tasks(@PathVariable UUID projectId, @PathVariable UUID teamId,
                                    @AuthenticationPrincipal AuthenticatedUser me) {
         return service.tasksOf(projectId, teamId, me.userId());
+    }
+
+    /** Mes tâches avec mes mini-tâches (done = true : l'étape mini-tâches est déjà faite, on affiche directement la liste). */
+    @GetMapping("/{teamId}/tasks/me")
+    @PreAuthorize("hasRole('STUDENT')")
+    public MyTasksDto myTasks(@PathVariable UUID projectId, @PathVariable UUID teamId,
+                              @AuthenticationPrincipal AuthenticatedUser me) {
+        return service.myTasks(projectId, teamId, me.userId());
+    }
+
+    /** Enregistre mes mini-tâches (4 maximum par tâche) en base de données. */
+    @PutMapping("/{teamId}/tasks/me/mini-tasks")
+    @PreAuthorize("hasRole('STUDENT')")
+    public MyTasksDto saveMiniTasks(@PathVariable UUID projectId, @PathVariable UUID teamId,
+                                    @AuthenticationPrincipal AuthenticatedUser me,
+                                    @RequestBody MiniTasksRequest body) {
+        return service.saveMiniTasks(projectId, teamId, me.userId(), body);
+    }
+
+    /** Change le statut d'une de mes mini-tâches (pas encore / en cours / fini). Une mini-tâche finie ne peut plus être modifiée. */
+    @PutMapping("/{teamId}/tasks/me/mini-tasks/{miniId}/status")
+    @PreAuthorize("hasRole('STUDENT')")
+    public MyTasksDto.Mini updateMiniStatus(@PathVariable UUID projectId, @PathVariable UUID teamId, @PathVariable Long miniId,
+                                            @AuthenticationPrincipal AuthenticatedUser me,
+                                            @RequestBody MiniStatusRequest body) {
+        return service.updateMiniStatus(projectId, teamId, me.userId(), miniId, body == null ? null : body.status());
     }
 
     @DeleteMapping("/{teamId}")

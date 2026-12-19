@@ -6,8 +6,11 @@ C:\Users\user\SmartCollab\student-service\backend\src\main\java\com\smartcollab\
 C:\Users\user\SmartCollab\student-service\backend\src\main\java\com\smartcollab\student\controller\SkillController.java
 C:\Users\user\SmartCollab\student-service\backend\src\main\java\com\smartcollab\student\controller\StudentSkillController.java
 C:\Users\user\SmartCollab\student-service\backend\src\main\java\com\smartcollab\student\dto\GithubLinkDto.java
+C:\Users\user\SmartCollab\student-service\backend\src\main\java\com\smartcollab\student\dto\MiniStatusRequest.java
+C:\Users\user\SmartCollab\student-service\backend\src\main\java\com\smartcollab\student\dto\MiniTasksRequest.java
 C:\Users\user\SmartCollab\student-service\backend\src\main\java\com\smartcollab\student\dto\ModuleVisitDto.java
 C:\Users\user\SmartCollab\student-service\backend\src\main\java\com\smartcollab\student\dto\ModuleVisitRequest.java
+C:\Users\user\SmartCollab\student-service\backend\src\main\java\com\smartcollab\student\dto\MyTasksDto.java
 C:\Users\user\SmartCollab\student-service\backend\src\main\java\com\smartcollab\student\dto\ProjectTeamDto.java
 C:\Users\user\SmartCollab\student-service\backend\src\main\java\com\smartcollab\student\dto\ProjectTeamRequest.java
 C:\Users\user\SmartCollab\student-service\backend\src\main\java\com\smartcollab\student\dto\SkillDto.java
@@ -19,6 +22,7 @@ C:\Users\user\SmartCollab\student-service\backend\src\main\java\com\smartcollab\
 C:\Users\user\SmartCollab\student-service\backend\src\main\java\com\smartcollab\student\model\ProjectTeam.java
 C:\Users\user\SmartCollab\student-service\backend\src\main\java\com\smartcollab\student\model\ProjectTeamMember.java
 C:\Users\user\SmartCollab\student-service\backend\src\main\java\com\smartcollab\student\model\Skill.java
+C:\Users\user\SmartCollab\student-service\backend\src\main\java\com\smartcollab\student\model\TeamMiniTask.java
 C:\Users\user\SmartCollab\student-service\backend\src\main\java\com\smartcollab\student\model\TeamTask.java
 C:\Users\user\SmartCollab\student-service\backend\src\main\java\com\smartcollab\student\model\TeamTaskId.java
 C:\Users\user\SmartCollab\student-service\backend\src\main\java\com\smartcollab\student\model\UserSkill.java
@@ -27,6 +31,7 @@ C:\Users\user\SmartCollab\student-service\backend\src\main\java\com\smartcollab\
 C:\Users\user\SmartCollab\student-service\backend\src\main\java\com\smartcollab\student\repository\ProjectTeamMemberRepository.java
 C:\Users\user\SmartCollab\student-service\backend\src\main\java\com\smartcollab\student\repository\ProjectTeamRepository.java
 C:\Users\user\SmartCollab\student-service\backend\src\main\java\com\smartcollab\student\repository\SkillRepository.java
+C:\Users\user\SmartCollab\student-service\backend\src\main\java\com\smartcollab\student\repository\TeamMiniTaskRepository.java
 C:\Users\user\SmartCollab\student-service\backend\src\main\java\com\smartcollab\student\repository\TeamTaskRepository.java
 C:\Users\user\SmartCollab\student-service\backend\src\main\java\com\smartcollab\student\repository\UserSkillRepository.java
 C:\Users\user\SmartCollab\student-service\backend\src\main\java\com\smartcollab\student\security\AuthenticatedUser.java

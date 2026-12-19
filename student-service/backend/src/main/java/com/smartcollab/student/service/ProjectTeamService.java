@@ -1,10 +1,14 @@
 package com.smartcollab.student.service;
 
+import com.smartcollab.student.dto.MiniTasksRequest;
+import com.smartcollab.student.dto.MyTasksDto;
 import com.smartcollab.student.dto.ProjectTeamDto;
 import com.smartcollab.student.dto.ProjectTeamRequest;
 import com.smartcollab.student.dto.TeamSetupRequest;
 import com.smartcollab.student.dto.TeamTaskDto;
+import com.smartcollab.student.model.TeamMiniTask;
 import com.smartcollab.student.model.TeamTask;
+import com.smartcollab.student.repository.TeamMiniTaskRepository;
 import com.smartcollab.student.repository.TeamTaskRepository;
 import com.smartcollab.student.model.ProjectTeam;
 import com.smartcollab.student.model.ProjectTeamMember;
@@ -39,18 +43,20 @@ public class ProjectTeamService {
     private final ProjectTeamRepository teams;
     private final ProjectTeamMemberRepository members;
     private final TeamTaskRepository teamTasks;
+    private final TeamMiniTaskRepository miniTasks;
     private final GithubRepoValidator githubValidator;
     private final String professorServiceUrl;
     private final String authServiceUrl;
     private final RestTemplate restTemplate = new RestTemplate();
 
     public ProjectTeamService(ProjectTeamRepository teams, ProjectTeamMemberRepository members,
-                              TeamTaskRepository teamTasks, GithubRepoValidator githubValidator,
+                              TeamTaskRepository teamTasks, TeamMiniTaskRepository miniTasks, GithubRepoValidator githubValidator,
                               @Value("${services.prof-service.url:http://localhost:8087}") String professorServiceUrl,
                               @Value("${services.auth-service.url:http://localhost:8081}") String authServiceUrl) {
         this.teams = teams;
         this.members = members;
         this.teamTasks = teamTasks;
+        this.miniTasks = miniTasks;
         this.githubValidator = githubValidator;
         this.professorServiceUrl = professorServiceUrl;
         this.authServiceUrl = authServiceUrl;
@@ -223,6 +229,7 @@ public class ProjectTeamService {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Trop de tâches.");
         }
 
+        miniTasks.deleteByTeamId(teamId);
         teamTasks.deleteByTeamId(teamId);
         teamTasks.flush();
         teamTasks.saveAll(rows);
@@ -247,6 +254,122 @@ public class ProjectTeamService {
                     .tasks().add(task.getTitle());
         }
         return new ArrayList<>(byUser.values());
+    }
+
+    /** Groupe du projet, avec contrôle que l'étudiant en fait partie. */
+    private ProjectTeam requireMemberTeam(UUID projectId, UUID teamId, UUID me) {
+        ProjectTeam team = teams.findById(teamId)
+                .filter(t -> t.getProjectId().equals(projectId))
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Groupe introuvable."));
+        if (members.findByTeamId(teamId).stream().noneMatch(m -> m.getUserId().equals(me))) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Vous ne faites pas partie de ce groupe.");
+        }
+        return team;
+    }
+
+    /** Mes tâches (celles que le leader m'a attribuées) avec mes mini-tâches. */
+    @Transactional(readOnly = true)
+    public MyTasksDto myTasks(UUID projectId, UUID teamId, UUID me) {
+        requireMemberTeam(projectId, teamId, me);
+        return buildMine(teamId, me, teamTasks.findByTeamIdAndUserIdOrderByPositionAsc(teamId, me));
+    }
+
+    private MyTasksDto buildMine(UUID teamId, UUID me, List<TeamTask> mine) {
+        Map<String, List<MyTasksDto.Mini>> byTask = new HashMap<>();
+        for (TeamMiniTask mini : miniTasks.findByTeamIdAndUserIdOrderByPositionAsc(teamId, me)) {
+            byTask.computeIfAbsent(mini.getTaskTitle(), k -> new ArrayList<>())
+                    .add(new MyTasksDto.Mini(mini.getId(), mini.getTitle(), mini.getStatus()));
+        }
+        boolean done = !mine.isEmpty() && mine.stream().allMatch(TeamTask::isMiniDone);
+        List<MyTasksDto.Item> items = mine.stream()
+                .map(t -> new MyTasksDto.Item(t.getTitle(), byTask.getOrDefault(t.getTitle(), List.of())))
+                .toList();
+        return new MyTasksDto(done, items);
+    }
+
+    /**
+     * Enregistre les mini-tâches de l'étudiant connecté : 4 maximum par tâche, facultatives, uniquement pour ses propres tâches.
+     * Remplace les anciennes mini-tâches (en gardant le statut de celles qui existaient déjà) et marque l'étape comme terminée
+     * (mini_done) : à la prochaine visite on affiche directement la liste.
+     */
+    @Transactional
+    public MyTasksDto saveMiniTasks(UUID projectId, UUID teamId, UUID me, MiniTasksRequest request) {
+        requireMemberTeam(projectId, teamId, me);
+        List<TeamTask> mine = teamTasks.findByTeamIdAndUserIdOrderByPositionAsc(teamId, me);
+        if (mine.isEmpty()) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Aucune tâche ne vous est attribuée.");
+        }
+        Set<String> myTitles = mine.stream().map(TeamTask::getTitle).collect(Collectors.toSet());
+
+        Map<String, List<String>> clean = new HashMap<>();
+        List<MiniTasksRequest.Item> items = request == null || request.tasks() == null ? List.of() : request.tasks();
+        for (MiniTasksRequest.Item item : items) {
+            if (item == null || item.title() == null || !myTitles.contains(item.title())) {
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Une mini-tâche est rattachée à une tâche qui n'est pas la vôtre.");
+            }
+            List<String> list = new ArrayList<>();
+            Set<String> seen = new HashSet<>();
+            for (String raw : item.miniTasks() == null ? List.<String>of() : item.miniTasks()) {
+                String title = raw == null ? "" : raw.trim().replaceAll("\\s+", " ");
+                if (title.isEmpty()) continue;
+                if (title.length() > 100) {
+                    throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Une mini-tâche est trop longue (100 caractères maximum).");
+                }
+                if (!seen.add(title.toLowerCase(Locale.ROOT))) {
+                    throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "La mini-tâche « " + title + " » est saisie plusieurs fois.");
+                }
+                list.add(title);
+            }
+            if (list.size() > 4) {
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "4 mini-tâches maximum par tâche.");
+            }
+            clean.put(item.title(), list);
+        }
+
+        // statuts déjà enregistrés : une mini-tâche qui existe encore garde son statut
+        Map<String, String> oldStatus = new HashMap<>();
+        for (TeamMiniTask old : miniTasks.findByTeamIdAndUserIdOrderByPositionAsc(teamId, me)) {
+            oldStatus.put(old.getTaskTitle() + "||" + old.getTitle().toLowerCase(Locale.ROOT), old.getStatus());
+        }
+        miniTasks.deleteByTeamIdAndUserId(teamId, me);
+        miniTasks.flush();
+        List<TeamMiniTask> rows = new ArrayList<>();
+        for (TeamTask task : mine) {
+            int position = 0;
+            for (String title : clean.getOrDefault(task.getTitle(), List.of())) {
+                TeamMiniTask row = new TeamMiniTask(teamId, me, task.getTitle(), title, position++);
+                String kept = oldStatus.get(task.getTitle() + "||" + title.toLowerCase(Locale.ROOT));
+                if (kept != null) row.setStatus(kept);
+                rows.add(row);
+            }
+            task.setMiniDone(true);
+        }
+        miniTasks.saveAll(rows);
+        teamTasks.saveAll(mine);
+        return buildMine(teamId, me, mine);
+    }
+
+    /**
+     * Change le statut d'une de mes mini-tâches. Règle : une mini-tâche FINI est définitive,
+     * elle ne peut plus repasser à EN_COURS ni à PAS_ENCORE (vérifié ici, pas seulement dans l'interface).
+     */
+    @Transactional
+    public MyTasksDto.Mini updateMiniStatus(UUID projectId, UUID teamId, UUID me, Long miniId, String requested) {
+        requireMemberTeam(projectId, teamId, me);
+        String status = requested == null ? "" : requested.trim().toUpperCase(Locale.ROOT);
+        if (!status.equals(TeamMiniTask.STATUS_TODO) && !status.equals(TeamMiniTask.STATUS_DOING) && !status.equals(TeamMiniTask.STATUS_DONE)) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Statut invalide.");
+        }
+        TeamMiniTask mini = miniTasks.findById(miniId)
+                .filter(m -> m.getTeamId().equals(teamId) && m.getUserId().equals(me))
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Mini-tâche introuvable."));
+        String current = mini.getStatus();
+        if (current.equals(TeamMiniTask.STATUS_DONE) && !status.equals(TeamMiniTask.STATUS_DONE)) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Cette mini-tâche est terminée : elle ne peut plus être modifiée.");
+        }
+        mini.setStatus(status);
+        miniTasks.save(mini);
+        return new MyTasksDto.Mini(mini.getId(), mini.getTitle(), mini.getStatus());
     }
 
     /** Tâches définies par le professeur pour ce projet (en minuscules) ; vide si prof-service ne répond pas. */
@@ -318,6 +441,7 @@ public class ProjectTeamService {
             throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Seul le leader peut supprimer ce groupe.");
         }
         members.deleteByTeamId(teamId);
+        miniTasks.deleteByTeamId(teamId);
         teamTasks.deleteByTeamId(teamId);
         teams.delete(team);
     }
@@ -329,6 +453,7 @@ public class ProjectTeamService {
         String key = teamName == null ? "" : teamName.trim().replaceAll("\\s+", " ").toLowerCase(Locale.ROOT);
         teams.findByProjectIdAndNameKey(projectId, key).ifPresent(team -> {
             members.deleteByTeamId(team.getId());
+            miniTasks.deleteByTeamId(team.getId());
             teamTasks.deleteByTeamId(team.getId());
             teams.delete(team);
         });

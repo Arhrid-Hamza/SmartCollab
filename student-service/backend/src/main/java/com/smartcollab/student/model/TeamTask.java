@@ -47,6 +47,10 @@ public class TeamTask {
     @Column(name = "created_at", nullable = false)
     private OffsetDateTime createdAt;
 
+    /** true quand l'étudiant a terminé l'étape « mini-tâches » (colonne nullable : les anciennes lignes valent false). */
+    @Column(name = "mini_done")
+    private Boolean miniDone;
+
     public TeamTask() {
     }
 
@@ -68,4 +72,6 @@ public class TeamTask {
     public String getUserFirstName() { return userFirstName; }
     public String getUserLastName() { return userLastName; }
     public int getPosition() { return position; }
+    public boolean isMiniDone() { return Boolean.TRUE.equals(miniDone); }
+    public void setMiniDone(boolean miniDone) { this.miniDone = miniDone; }
 }

@@ -5,7 +5,10 @@ import api, { assetUrl } from '../api/client';
 import { useAuth } from '../context/AuthContext';
 import ParticleRays from './ParticleRays';
 import AgentRelay from './AgentRelay';
+import ProjectWorkspace from './ProjectWorkspace';
 import smartcollabLogo from '../assets/emsicollab-logo.png';
+import wordIconPng from '../assets/word-icon.png';
+import powerpointIconPng from '../assets/powerpoint-icon.png';
 
 // HSL -> #rrggbb (ParticleRays attend des couleurs hexadécimales)
 const hslToHex = (h, sat, light) => {
@@ -89,18 +92,23 @@ const GithubIcon = () => (
     <path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27s1.36.09 2 .27c1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.01 8.01 0 0 0 16 8c0-4.42-3.58-8-8-8z" />
   </svg>
 );
-const WordIcon = () => (
-  <svg {...svgProps}>
-    <rect x="3" y="3" width="18" height="18" rx="3" />
-    <path d="M7 8.5 9 16l3-5.5 3 5.5 2-7.5" />
-  </svg>
-);
-const PowerPointIcon = () => (
-  <svg {...svgProps}>
-    <rect x="3" y="3" width="18" height="18" rx="3" />
-    <path d="M9.5 17V7.5h3.6a2.9 2.9 0 0 1 0 5.8H9.5" />
-  </svg>
-);
+const doneKey = (projectId, userId) => `smartcollab:welcome-done:${projectId}:${userId}`;
+const readDoneFlag = (projectId, userId) => {
+  try {
+    return window.localStorage.getItem(doneKey(projectId, userId)) === '1';
+  } catch {
+    return false;
+  }
+};
+const writeDoneFlag = (projectId, userId) => {
+  try {
+    window.localStorage.setItem(doneKey(projectId, userId), '1');
+  } catch {
+    /* stockage indisponible : la carte se réaffichera au prochain chargement */
+  }
+};
+const WordIcon = () => <MaskIcon src={wordIconPng} size={24} />;
+const PowerPointIcon = () => <MaskIcon src={powerpointIconPng} size={24} />;
 
 // Même règle que le serveur (qui reste l'autorité) : seul https://github.com/{owner}/{repo} est accepté
 // Bouton à maintenir appuyé (vert) : la barre se remplit, l'action part quand elle est pleine ; relâcher avant annule
@@ -269,6 +277,10 @@ export const ProjectWelcome = ({ hue = 152, project, onNext }) => {
   const [routerSeen, setRouterSeen] = useState(false);
   // Côté membre (pas leader) : la page s'ouvre quand le leader a cliqué sur « Terminer » (lien GitHub enregistré)
   const [memberReady, setMemberReady] = useState(false);
+  // Fin du parcours d'accueil (leader : « Terminer », membre : dernier « Next ») : la carte disparaît et il ne reste que la zone vide,
+  // identique pour le leader et les membres : tout ce qu'on ajoutera ensuite à cette zone s'affichera chez les deux.
+  const [leaving, setLeaving] = useState(false);
+  const [workspace, setWorkspace] = useState(false);
   const [groupName, setGroupName] = useState('');
   const [mStep, setMStep] = useState('welcome'); // welcome | tasks
   const [mSeen, setMSeen] = useState(false);
@@ -290,14 +302,12 @@ export const ProjectWelcome = ({ hue = 152, project, onNext }) => {
           setTeamId(mine?.id || null);
           setGroupName(mine?.name || '');
           setMemberReady(!!mine?.githubUrl);
+          if (mine?.githubUrl && readDoneFlag(project.id, user?.id)) setWorkspace(true);
         }
         if (leader) {
           setTeamId(mine.id);
           setMemberIds(mine.memberIds || []);
-          if (mine.githubUrl) {
-            setLink(mine.githubUrl);
-            setCheck({ status: 'ok', message: 'Dépôt public vérifié.' });
-          }
+          if (mine.githubUrl) setWorkspace(true); // le leader a déjà cliqué sur « Terminer »
         }
       })
       .catch(() => alive && setRole('member'));
@@ -340,9 +350,9 @@ export const ProjectWelcome = ({ hue = 152, project, onNext }) => {
   const message = useMemo(
     () =>
       `Bienvenue ${salutation(user)} 👋\n` +
-      `merci d'avoir choisi le projet « ${project.title} » 🎯\n` +
-      `Vous êtes le leader de votre groupe 🧑 : vous en êtes le responsable et c'est vous qui communiquez avec votre professeur. ` +
-      `Votre groupe sera suivi par votre professeur tout au long du projet, et c'est à vous de montrer toutes vos compétences 💪\n` +
+      `merci d'avoir choisi le projet « ${project.title} »\n` +
+      `Vous êtes le leader de votre groupe: vous en êtes le responsable et c'est vous qui communiquez avec votre professeur. ` +
+      `Votre groupe sera suivi par votre professeur tout au long du projet, et c'est à vous de montrer toutes vos compétences\n` +
       `Nous vous souhaitons un très beau parcours avec ce projet 😊!`,
     [user, project.title]
   );
@@ -390,8 +400,8 @@ export const ProjectWelcome = ({ hue = 152, project, onNext }) => {
   const memberMessage = useMemo(
     () =>
       `Bienvenue ${salutation(user)} 👋\n` +
-      `ce projet « ${project.title} » est là pour vous aider à développer vos compétences, apprendre de nouvelles choses et améliorer encore vos compétences 🚀\n` +
-      `Vous êtes membre de ce projet : une part de la réussite du groupe repose sur vous, alors soyez à la hauteur des défis qui vous attendent 💪\n` +
+      `ce projet « ${project.title} » est là pour vous aider à développer vos compétences, apprendre de nouvelles choses et améliorer encore vos compétences\n` +
+      `Vous êtes membre de ce projet : une part de la réussite du groupe repose sur vous, alors soyez à la hauteur des défis qui vous attendent\n` +
       `Nous vous souhaitons un très beau parcours, plein de réussite, dans ce projet 😊!`,
     [user, project.title]
   );
@@ -454,6 +464,11 @@ export const ProjectWelcome = ({ hue = 152, project, onNext }) => {
     setSaveError('');
   };
 
+  const leave = () => {
+    setLeaving(true);
+    setTimeout(() => setWorkspace(true), 450);
+  };
+
   const finish = async () => {
     if (!teamId || saving) return;
     setSaving(true);
@@ -464,8 +479,8 @@ export const ProjectWelcome = ({ hue = 152, project, onNext }) => {
         assignments: (members || []).map((m) => ({ userId: m.id, tasks: assigned[m.id] || [] })),
       });
       if (res.data?.githubUrl) setLink(res.data.githubUrl);
-      setStep('info');
       onNext?.();
+      leave();
     } catch (err) {
       setSaveError(err.response?.data?.message || "La configuration n'a pas pu être enregistrée. Réessayez.");
     } finally {
@@ -526,6 +541,9 @@ export const ProjectWelcome = ({ hue = 152, project, onNext }) => {
   // Chargement : rien (évite d'afficher la carte animée une fraction de seconde à un membre)
   if (role === 'loading') return <div className="w-full" style={{ minHeight: '60vh' }} aria-busy="true" />;
 
+  // Zone vide commune au leader et aux membres (la suite de l'interface viendra ici)
+  if (workspace) return <ProjectWorkspace project={project} />;
+
   // Membre (pas leader) : pas de carte animée, seulement un grand message « gravé » dans le fond de la page
   if (role === 'member' && !memberReady) {
     return (
@@ -569,8 +587,8 @@ export const ProjectWelcome = ({ hue = 152, project, onNext }) => {
   return (
     <motion.div
       initial={{ opacity: 0, y: 26, scale: 0.97 }}
-      animate={{ opacity: 1, y: 0, scale: 1 }}
-      transition={{ duration: 0.7, ease: [0.22, 1, 0.36, 1] }}
+      animate={leaving ? { opacity: 0, y: 10, scale: 0.96 } : { opacity: 1, y: 0, scale: 1 }}
+      transition={{ duration: leaving ? 0.4 : 0.7, ease: [0.22, 1, 0.36, 1] }}
       className="relative mx-auto w-full max-w-5xl overflow-hidden rounded-3xl border shadow-2xl"
       style={{
         height: 'clamp(520px, 78vh, 660px)',
@@ -701,7 +719,10 @@ export const ProjectWelcome = ({ hue = 152, project, onNext }) => {
                   type="button"
                   whileHover={{ scale: 1.04 }}
                   whileTap={{ scale: 0.97 }}
-                  onClick={() => setMStep('welcome')}
+                  onClick={() => {
+                    writeDoneFlag(project.id, user?.id);
+                    leave();
+                  }}
                   className="inline-flex items-center gap-2 rounded-full px-6 py-2 text-sm font-semibold text-white"
                   style={GLASS}
                 >
@@ -985,25 +1006,6 @@ export const ProjectWelcome = ({ hue = 152, project, onNext }) => {
               </motion.button>
             )}
           </div>
-        </div>
-      )}
-
-      {role === 'leader' && step === 'info' && (
-        <div className="relative z-10 flex h-full flex-col items-center justify-end p-5 sm:p-8">
-          {/* Le formulaire d'informations du groupe sera ajouté ici */}
-          <motion.button
-            type="button"
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            whileHover={{ scale: 1.04 }}
-            whileTap={{ scale: 0.97 }}
-            onClick={() => setStep(allDone ? 'tasks' : 'github')}
-            className="inline-flex items-center gap-2 rounded-full px-5 py-2 text-sm font-semibold text-white"
-            style={GLASS}
-          >
-            <ArrowLeft className="h-4 w-4" />
-            Retour
-          </motion.button>
         </div>
       )}
     </motion.div>
