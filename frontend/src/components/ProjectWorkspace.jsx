@@ -5,6 +5,7 @@ import api, { assetUrl } from '../api/client';
 import { useAuth } from '../context/AuthContext';
 import ContextMeter from './ContextMeter';
 import TasksFlow from './TasksFlow';
+import ProjectPins from './ProjectPins';
 import appLogo from '../assets/emsicollab-logo.png';
 
 /**
@@ -222,7 +223,7 @@ const ProjectWorkspace = ({ project }) => {
           <motion.section {...slideIn(0.75)} aria-label="Ressources et annonces du professeur" className="overflow-hidden rounded-[22px]" style={{ ...CARD, transformOrigin: '50% 50%' }}>
             <header className="flex min-h-[56px] items-center justify-center px-6 py-3" style={HEAD}>
               <h2 className="m-0 mx-auto max-w-md text-center text-base font-bold leading-snug text-white">
-                Ressources et annonces du professeur
+                Ressources et annonces du professeur.
               </h2>
             </header>
             <div className="flex min-h-[316px]">
@@ -256,6 +257,7 @@ const ProjectWorkspace = ({ project }) => {
           </motion.section>
         )}
       </div>
+      <ProjectPins />
     </div>
   );
 };
