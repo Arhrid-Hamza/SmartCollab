@@ -1,11 +1,14 @@
 import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { motion } from 'motion/react';
+import { AnimatePresence, motion } from 'motion/react';
+import { createPortal } from 'react-dom';
 import { Inbox } from 'lucide-react';
 import api, { assetUrl } from '../api/client';
 import { useAuth } from '../context/AuthContext';
 import ContextMeter from './ContextMeter';
 import TasksFlow from './TasksFlow';
 import ProjectPins from './ProjectPins';
+import ProjectSidePanel from './ProjectSidePanel';
+import WaveBackground from './WaveBackground';
 import appLogo from '../assets/emsicollab-logo.png';
 
 /**
@@ -72,10 +75,18 @@ const WhiteLogo = ({ size = 64 }) => (
 
 const nameOf = (m) => `${m?.firstName ?? ''} ${m?.lastName ?? ''}`.trim() || 'Membre';
 
-const ProjectWorkspace = ({ project }) => {
+const ProjectWorkspace = ({ project, hue = 152 }) => {
   const { user } = useAuth();
+  // Fond ondulé de la page : la racine de la page devient transparente tant que l'espace projet est affiché
+  useEffect(() => {
+    document.body.classList.add('has-wave-bg');
+    return () => document.body.classList.remove('has-wave-bg');
+  }, []);
+
   const [members, setMembers] = useState(null);
   const [teamId, setTeamId] = useState(null);
+  const [panel, setPanel] = useState(null); // raccourci du Pin Cluster ouvert (menu à droite)
+  const [cardsDone, setCardsDone] = useState(false); // les cartes ont fini leur animation : le Pin Cluster peut apparaître
   const [prof, setProf] = useState(null);
   const box = useRef(null);
   const applied = useRef({ x: 0, y: 0 });
@@ -220,10 +231,19 @@ const ProjectWorkspace = ({ project }) => {
         )}
         <div className="hidden lg:block" aria-hidden="true" />
         {ready && (
-          <motion.section {...slideIn(0.75)} aria-label="Ressources et annonces du professeur" className="overflow-hidden rounded-[22px]" style={{ ...CARD, transformOrigin: '50% 50%' }}>
+          <motion.section
+            {...slideIn(0.75)}
+            // quand un menu s'ouvre à droite, la carte glisse sous « Liste des tâches » (animation de déplacement)
+            layout="position"
+            transition={{ ...slideIn(0.75).transition, layout: { type: 'spring', stiffness: 170, damping: 24 } }}
+            onAnimationComplete={() => setCardsDone(true)}
+            aria-label="Ressources et annonces du professeur"
+            className={`overflow-hidden rounded-[22px] ${panel ? 'lg:col-start-1 lg:row-start-2' : ''}`}
+            style={{ ...CARD, transformOrigin: '50% 50%' }}
+          >
             <header className="flex min-h-[56px] items-center justify-center px-6 py-3" style={HEAD}>
               <h2 className="m-0 mx-auto max-w-md text-center text-base font-bold leading-snug text-white">
-                Ressources et annonces du professeur.
+                Ressources et annonces du professeur
               </h2>
             </header>
             <div className="flex min-h-[316px]">
@@ -250,14 +270,18 @@ const ProjectWorkspace = ({ project }) => {
                 <Inbox className="h-7 w-7 text-white/35" strokeWidth={1.6} aria-hidden="true" />
                 <p className="m-0 text-sm font-semibold text-white/75">Aucun message pour le moment</p>
                 <p className="m-0 max-w-[220px] text-xs leading-relaxed text-white/45">
-                  Les annonces et les ressources de votre professeur apparaîtront ici.
+                  Les annonces et les ressources de votre professeur apparaîtront ici
                 </p>
               </div>
             </div>
           </motion.section>
         )}
       </div>
-      <ProjectPins />
+      <AnimatePresence>{cardsDone && !panel && <ProjectPins key="pins" onSelect={setPanel} hue={hue} />}</AnimatePresence>
+      <AnimatePresence>
+        {panel && <ProjectSidePanel key="panel" id={panel} project={project} teamId={teamId} hue={hue} onChange={setPanel} onClose={() => setPanel(null)} />}
+      </AnimatePresence>
+      {createPortal(<WaveBackground hue={hue} />, document.body)}
     </div>
   );
 };

@@ -1,0 +1,10 @@
+/* Dock du menu latéral : les couleurs des tuiles / icônes sont posées directement dans ProjectSidePanel.jsx.
+   Ici : la pastille de notification (badge) prend la couleur du raccourci, texte sombre. Les couleurs arrivent par --pin-<id>. */
+.pin-dock .dock-item.pin-prof { --dock-badge: var(--pin-prof); }
+.pin-dock .dock-item.pin-statistiques { --dock-badge: var(--pin-statistiques); }
+.pin-dock .dock-item.pin-groupe-message { --dock-badge: var(--pin-groupe-message); }
+.pin-dock .dock-item.pin-groupe-call { --dock-badge: var(--pin-groupe-call); }
+.pin-dock .dock-item.pin-ia { --dock-badge: var(--pin-ia); }
+.pin-dock .dock-badge {
+  color: #171719;
+}

@@ -542,7 +542,7 @@ export const ProjectWelcome = ({ hue = 152, project, onNext }) => {
   if (role === 'loading') return <div className="w-full" style={{ minHeight: '60vh' }} aria-busy="true" />;
 
   // Zone vide commune au leader et aux membres (la suite de l'interface viendra ici)
-  if (workspace) return <ProjectWorkspace project={project} />;
+  if (workspace) return <ProjectWorkspace project={project} hue={hue} />;
 
   // Membre (pas leader) : pas de carte animée, seulement un grand message « gravé » dans le fond de la page
   if (role === 'member' && !memberReady) {

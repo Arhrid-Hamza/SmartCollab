@@ -465,6 +465,7 @@ const TasksFlow = ({ projectId, teamId }) => {
       setTasks((list) =>
         list.map((t) => ({ ...t, miniTasks: (t.miniTasks || []).map((m) => (m.id === mini.id ? { ...m, status: data?.status || status } : m)) })),
       );
+      window.dispatchEvent(new Event('smartcollab:mini-status')); // le menu Statistiques se met à jour
     } catch (err) {
       showToast(errorText(err), 'error');
     } finally {

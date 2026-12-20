@@ -49,7 +49,7 @@ export const ModulePage = () => {
     } catch { setError('Impossible d’ouvrir ce PDF.'); }
   };
 
-  return <div className="min-h-screen bg-[#eaf4ee] flex flex-col">
+  return <div className="module-page-root min-h-screen bg-[#eaf4ee] flex flex-col">
     <Navbar hideSearch accentHue={hue} onBack={() => (inProject ? setOpenedProject(null) : navigate('/'))} moduleNav={{ items: SECTIONS, active: section, onSelect: changeSection }} />
     <main className="mx-auto w-full max-w-5xl flex-1 space-y-5 px-4 py-8 sm:px-6">
       {!isProject && <header><p className="text-xs font-semibold uppercase tracking-wide text-emerald-800">Espace étudiant · Ressources du cours</p><h1 className="mt-1 text-2xl font-bold text-slate-900">{moduleName || 'Module'}</h1></header>}
