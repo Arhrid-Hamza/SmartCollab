@@ -9,6 +9,7 @@ import TasksFlow from './TasksFlow';
 import ProjectPins from './ProjectPins';
 import ProjectSidePanel from './ProjectSidePanel';
 import WaveBackground from './WaveBackground';
+import { colorFor } from '../utils/memberColors';
 import appLogo from '../assets/emsicollab-logo.png';
 
 /**
@@ -16,13 +17,6 @@ import appLogo from '../assets/emsicollab-logo.png';
  * En haut au centre : « État d'avancement du projet » (tout le groupe), avec une ligne par membre.
  * Pour l'instant tout est à 0 % : le calcul de l'avancement sera branché plus tard (voir `progressOf`).
  */
-
-// Couleur « aléatoire » mais fixe pour un étudiant : calculée depuis son identifiant, donc la même à chaque connexion.
-const colorFor = (id) => {
-  let h = 0;
-  for (const ch of String(id)) h = (h * 31 + ch.charCodeAt(0)) >>> 0;
-  return `hsl(${(h * 137.508) % 360} 72% 62%)`;
-};
 
 // Avancement (en %) de chaque étudiant : à brancher sur la logique de calcul plus tard.
 const progressOf = () => 0;

@@ -12,6 +12,7 @@
     "@gsap/react": "^2.1.2",
     "@hugeicons/core-free-icons": "^4.5.0",
     "@hugeicons/react": "^1.1.11",
+    "@stomp/stompjs": "^7.5.0",
     "axios": "^1.7.7",
     "gsap": "^3.15.1",
     "lucide-react": "^0.453.0",

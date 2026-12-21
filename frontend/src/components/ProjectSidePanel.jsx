@@ -218,7 +218,7 @@ const ProjectSidePanel = ({ id, project, teamId, hue, badges = {}, onChange, onC
       </header>
       {chatSeen && (
         <div className={id === 'groupe-message' ? 'flex min-h-0 flex-1 flex-col' : 'hidden'}>
-          <GroupMessage />
+          <GroupMessage key={`${project.id}:${teamId}`} projectId={project.id} teamId={teamId} />
         </div>
       )}
       {id !== 'groupe-message' && (

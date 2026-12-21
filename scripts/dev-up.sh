@@ -38,6 +38,9 @@ start_service prof prof-service/backend \
 start_service admin admin-service/backend \
   env SPRING_DATASOURCE_URL='jdbc:mysql://localhost:3307/admin_db?useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=UTC&createDatabaseIfNotExist=true' \
       SPRING_DATASOURCE_USERNAME=root SPRING_DATASOURCE_PASSWORD=rootpassword mvn spring-boot:run
+start_service chat chat-service/backend \
+  env SPRING_DATASOURCE_URL='jdbc:mysql://localhost:3307/chat_db?useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=UTC&createDatabaseIfNotExist=true' \
+      SPRING_DATASOURCE_USERNAME=root SPRING_DATASOURCE_PASSWORD=rootpassword mvn spring-boot:run
 start_service gateway gateway-service/backend mvn spring-boot:run
 
 start_service front frontend npm run dev

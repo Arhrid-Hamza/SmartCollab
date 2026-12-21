@@ -5,11 +5,11 @@
                     │
                     ▼
           gateway-service :8080   (point d'entrée unique)
-   ┌────────────┬────────┴────────┬──────────────┐
-   ▼            ▼                 ▼              ▼
-auth-service  admin-service  student-service  prof-service
-   :8081         :8084           :8086          :8087
-  auth_db       admin_db       student_db      prof_db
+   ┌────────────┬────────┴────────┬──────────────┬──────────────┐
+   ▼            ▼                 ▼              ▼              ▼
+auth-service  admin-service  student-service  prof-service  chat-service
+   :8081         :8084           :8086          :8087          :8088
+  auth_db       admin_db       student_db      prof_db        chat_db
 ```
 
 Les services ne contiennent que leur **backend** (`<service>/backend`). Le frontend est unique, dans `frontend/`.
@@ -17,11 +17,12 @@ Les services ne contiennent que leur **backend** (`<service>/backend`). Le front
 | Module | Port | Base MySQL | Rôle |
 | :-- | :-- | :-- | :-- |
 | `frontend` | 5173 | — | Application React unique : page de login, puis espace **admin**, **professeur** ou **étudiant** selon le rôle. Ne parle qu'à la gateway. |
-| `gateway-service` | 8080 | — | Route `/api/v1/auth, users` → auth ; `/api/v1/admin, /uploads` → admin ; `/api/v1/skills, students` → student ; `/api/v1/projects` → prof. CORS centralisé. |
+| `gateway-service` | 8080 | — | Route `/api/v1/auth, users` → auth ; `/api/v1/admin, /uploads` → admin ; `/api/v1/skills, students` → student ; `/api/v1/projects` → prof ; `/api/v1/chat` et `/ws/chat` (WebSocket) → chat. CORS centralisé. |
 | `auth-service` | 8081 | `auth_db` (users, user_groupes) | login / register, JWT (avec le **rôle**), `/users/me`, API interne `/api/v1/internal/users/**` |
 | `admin-service` | 8084 | `admin_db` (admin_audit_log) | créer / modifier / supprimer étudiants et professeurs, photos, `.env`, liste des comptes. Rôle ADMIN. |
 | `student-service` | 8086 | `student_db` (skills, user_skills) | catalogue de compétences + compétences des étudiants |
 | `prof-service` | 8087 | `prof_db` (projects) | le professeur crée / modifie / publie / archive / supprime ses projets (status DRAFT, PUBLISHED, ASSIGNED, COMPLETED, ARCHIVED ; équipe min/max ; année ; deadline) |
+| `chat-service` | 8088 | `chat_db` | messagerie des groupes de projet : API REST `/api/v1/chat/**` + WebSocket `/ws/chat` (via la gateway). Vérifie le JWT d'auth-service (même `jwt.secret`). Squelette prêt : démarre, mais n'a pas encore de messages. |
 
 ## Flux
 1. `localhost:5173` (frontend) → `POST /auth/login` via la gateway → `token` + `user.role`. Le JWT est gardé dans le `localStorage` du frontend (une seule session).
@@ -45,9 +46,9 @@ docker compose -f docker/docker-compose.yml up -d
 docker compose -f docker/docker-compose.yml ps
 ```
 
-Laisse la base tourner. Ouvre **6 terminaux** depuis la racine du dépôt et lance une commande par terminal. Le préfixe `SPRING_DATASOURCE_*` relie les backends au port Docker `3307` (les valeurs par défaut des fichiers de config sont prévues pour un MySQL local/XAMPP sur `3306`).
+Laisse la base tourner. Ouvre **7 terminaux** depuis la racine du dépôt et lance une commande par terminal. Le préfixe `SPRING_DATASOURCE_*` relie les backends au port Docker `3307` (les valeurs par défaut des fichiers de config sont prévues pour un MySQL local/XAMPP sur `3306`).
 
-Pour démarrer les 6 processus (5 backends + frontend) en une fois en arrière-plan, depuis la racine du dépôt :
+Pour démarrer les 7 processus (6 backends + frontend) en une fois en arrière-plan, depuis la racine du dépôt :
 
 ```bash
 bash scripts/dev-up.sh
@@ -59,7 +60,7 @@ Les logs sont dans `/tmp/smartcollab-dev/`. Pour arrêter les services (MySQL re
 bash scripts/dev-down.sh
 ```
 
-### Backends — 5 terminaux
+### Backends — 6 terminaux
 
 ```bash
 cd gateway-service/backend && mvn spring-boot:run
@@ -81,6 +82,10 @@ cd student-service/backend && SPRING_DATASOURCE_URL='jdbc:mysql://localhost:3307
 cd prof-service/backend && SPRING_DATASOURCE_URL='jdbc:mysql://localhost:3307/prof_db?useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=UTC&createDatabaseIfNotExist=true' SPRING_DATASOURCE_USERNAME=root SPRING_DATASOURCE_PASSWORD=rootpassword mvn spring-boot:run
 ```
 
+```bash
+cd chat-service/backend && SPRING_DATASOURCE_URL='jdbc:mysql://localhost:3307/chat_db?useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=UTC&createDatabaseIfNotExist=true' SPRING_DATASOURCE_USERNAME=root SPRING_DATASOURCE_PASSWORD=rootpassword mvn spring-boot:run
+```
+
 ### Frontend — 1 terminal
 
 Première fois : `npm install`, ensuite seulement `npm run dev`.
@@ -89,9 +94,9 @@ Première fois : `npm install`, ensuite seulement `npm run dev`.
 cd frontend && npm install && npm run dev
 ```
 
-Ouvre **http://localhost:5173**. Garde les 6 terminaux ouverts pendant l'utilisation.
+Ouvre **http://localhost:5173**. Garde les 7 terminaux ouverts pendant l'utilisation.
 
-Si tu utilises XAMPP/MySQL local au lieu du conteneur, démarre MySQL sur `3306` et enlève les trois variables `SPRING_DATASOURCE_*` des quatre commandes de backend avec base de données.
+Si tu utilises XAMPP/MySQL local au lieu du conteneur, démarre MySQL sur `3306` et enlève les trois variables `SPRING_DATASOURCE_*` des cinq commandes de backend avec base de données.
 
 Pour arrêter MySQL Docker :
 

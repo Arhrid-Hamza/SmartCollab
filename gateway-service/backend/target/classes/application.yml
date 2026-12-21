@@ -38,6 +38,15 @@ spring:
           uri: ${services.prof-service.url}
           predicates:
             - Path=/api/v1/projects/**,/api/v1/internal/professors/**
+        - id: chat-service
+          uri: ${services.chat-service.url}
+          predicates:
+            - Path=/api/v1/chat/**
+        # WebSocket (temps réel) : le navigateur se connecte à ws://localhost:8080/ws/chat
+        - id: chat-service-ws
+          uri: ${services.chat-service.ws-url}
+          predicates:
+            - Path=/ws/chat/**
 
 # Adresses des services derrière la gateway
 services:
@@ -49,3 +58,6 @@ services:
     url: http://localhost:8086
   prof-service:
     url: http://localhost:8087
+  chat-service:
+    url: http://localhost:8088
+    ws-url: ws://localhost:8088

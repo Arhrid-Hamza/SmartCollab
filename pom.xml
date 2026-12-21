@@ -24,6 +24,7 @@
         <module>admin-service/backend</module>
         <module>student-service/backend</module>
         <module>prof-service/backend</module>
+        <module>chat-service/backend</module>
     </modules>
 
     <properties>
