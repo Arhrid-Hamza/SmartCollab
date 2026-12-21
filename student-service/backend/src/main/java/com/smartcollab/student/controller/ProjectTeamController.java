@@ -6,6 +6,7 @@ import com.smartcollab.student.dto.MiniTasksRequest;
 import com.smartcollab.student.dto.MyTasksDto;
 import com.smartcollab.student.dto.ProjectTeamDto;
 import com.smartcollab.student.dto.ProjectTeamRequest;
+import com.smartcollab.student.dto.TeamMilestoneRequest;
 import com.smartcollab.student.dto.TeamSetupRequest;
 import com.smartcollab.student.dto.TeamTaskDto;
 import com.smartcollab.student.security.AuthenticatedUser;
@@ -114,11 +115,28 @@ public class ProjectTeamController {
         return service.updateMiniStatus(projectId, teamId, me.userId(), miniId, body == null ? null : body.status());
     }
 
+    @PatchMapping("/{teamId}/milestones")
+    @PreAuthorize("hasAnyRole('STUDENT', 'PROFESSOR')")
+    public ProjectTeamDto updateMilestone(@PathVariable UUID projectId, @PathVariable UUID teamId,
+                                          @AuthenticationPrincipal AuthenticatedUser me,
+                                          Authentication authentication,
+                                          @RequestBody TeamMilestoneRequest body) {
+        return service.updateMilestone(projectId, teamId, me.userId(), me.role(),
+                (String) authentication.getCredentials(),
+                body == null ? null : body.milestoneId(),
+                body == null ? null : body.status());
+    }
+
     @DeleteMapping("/{teamId}")
-    @PreAuthorize("hasRole('STUDENT')")
+    @PreAuthorize("hasAnyRole('STUDENT', 'PROFESSOR')")
     @ResponseStatus(HttpStatus.NO_CONTENT)
     public void delete(@PathVariable UUID projectId, @PathVariable UUID teamId,
-                       @AuthenticationPrincipal AuthenticatedUser me) {
+                       @AuthenticationPrincipal AuthenticatedUser me,
+                       Authentication authentication) {
+        if ("PROFESSOR".equals(me.role())) {
+            service.deleteTeamByProfessor(projectId, teamId, (String) authentication.getCredentials());
+            return;
+        }
         service.delete(projectId, teamId, me.userId());
     }
 

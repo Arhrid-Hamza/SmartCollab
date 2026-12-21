@@ -53,6 +53,16 @@ public class Project {
     @Column(name = "academic_year", length = 20)
     private String academicYear;
 
+    /** Public cible optionnel pour faciliter le filtrage du tableau de bord professeur (ex. 5ème année / DSIO / 5DSIO G2). */
+    @Column(name = "target_niveau", length = 80)
+    private String targetNiveau;
+
+    @Column(name = "target_filiere", length = 120)
+    private String targetFiliere;
+
+    @Column(name = "target_groupe", length = 80)
+    private String targetGroupe;
+
     @Column(name = "submission_deadline")
     private LocalDateTime submissionDeadline;
 
@@ -109,6 +119,12 @@ public class Project {
     public void setMaxTeamSize(int maxTeamSize) { this.maxTeamSize = maxTeamSize; }
     public String getAcademicYear() { return academicYear; }
     public void setAcademicYear(String academicYear) { this.academicYear = academicYear; }
+    public String getTargetNiveau() { return targetNiveau; }
+    public void setTargetNiveau(String targetNiveau) { this.targetNiveau = targetNiveau; }
+    public String getTargetFiliere() { return targetFiliere; }
+    public void setTargetFiliere(String targetFiliere) { this.targetFiliere = targetFiliere; }
+    public String getTargetGroupe() { return targetGroupe; }
+    public void setTargetGroupe(String targetGroupe) { this.targetGroupe = targetGroupe; }
     public LocalDateTime getSubmissionDeadline() { return submissionDeadline; }
     public void setSubmissionDeadline(LocalDateTime submissionDeadline) { this.submissionDeadline = submissionDeadline; }
     public List<ProjectRequirement> getRequirements() { return requirements; }

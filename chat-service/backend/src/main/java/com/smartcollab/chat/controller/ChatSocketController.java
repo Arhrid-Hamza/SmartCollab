@@ -2,6 +2,7 @@ package com.smartcollab.chat.controller;
 
 import com.smartcollab.chat.dto.SendMessageRequest;
 import com.smartcollab.chat.dto.TypingRequest;
+import com.smartcollab.chat.model.ChatMessage;
 import com.smartcollab.chat.security.StompPrincipal;
 import com.smartcollab.chat.service.ChatService;
 import org.springframework.messaging.handler.annotation.DestinationVariable;
@@ -17,8 +18,9 @@ import java.util.Map;
 import java.util.UUID;
 
 /**
- * Envoi d'un message texte en temps réel : le client publie sur /app/projects/{projectId}/teams/{teamId}/send
- * avec { "content": "..." } ; tous les membres abonnés à /topic/projects/{projectId}/teams/{teamId} reçoivent le message enregistré.
+ * Envoi temps réel :
+ *  - canal TEAM      : /app/projects/{p}/teams/{t}/send -> /topic/projects/{p}/teams/{t}
+ *  - canal PROF_TEAM : /app/projects/{p}/teams/{t}/prof/send -> /topic/projects/{p}/teams/{t}/prof
  */
 @Controller
 public class ChatSocketController {
@@ -30,23 +32,67 @@ public class ChatSocketController {
     }
 
     @MessageMapping("/projects/{projectId}/teams/{teamId}/send")
-    public void send(@DestinationVariable UUID projectId, @DestinationVariable UUID teamId,
-                     @Payload SendMessageRequest body, Principal principal) {
-        if (!(principal instanceof StompPrincipal user)) {
-            throw new ResponseStatusException(org.springframework.http.HttpStatus.UNAUTHORIZED, "Authentification requise.");
-        }
-        chat.sendText(projectId, teamId, user.user(), user.jwt(), body == null ? null : body.content());
+    public void sendTeam(@DestinationVariable UUID projectId, @DestinationVariable UUID teamId,
+                         @Payload SendMessageRequest body, Principal principal) {
+        StompPrincipal user = requireUser(principal);
+        chat.sendText(projectId, teamId, ChatMessage.CHANNEL_TEAM, user.user(), user.jwt(),
+                body == null ? null : body.content(),
+                body == null ? null : body.messageType(),
+                body == null ? null : body.title());
     }
 
     @MessageMapping("/projects/{projectId}/teams/{teamId}/typing")
-    public void typing(@DestinationVariable UUID projectId, @DestinationVariable UUID teamId,
-                       @Payload TypingRequest body, Principal principal) {
+    public void typingTeam(@DestinationVariable UUID projectId, @DestinationVariable UUID teamId,
+                           @Payload TypingRequest body, Principal principal) {
         if (principal instanceof StompPrincipal user) {
-            chat.typing(projectId, teamId, user.user(), user.jwt(), body != null && body.typing());
+            chat.typing(projectId, teamId, ChatMessage.CHANNEL_TEAM, user.user(), user.jwt(), body != null && body.typing());
         }
     }
 
-    /** Une erreur (message vide, trop long, pas membre…) revient seulement à l'expéditeur sur /user/queue/errors. */
+    @MessageMapping("/projects/{projectId}/teams/{teamId}/prof/send")
+    public void sendProfTeam(@DestinationVariable UUID projectId, @DestinationVariable UUID teamId,
+                             @Payload SendMessageRequest body, Principal principal) {
+        StompPrincipal user = requireUser(principal);
+        chat.sendText(projectId, teamId, ChatMessage.CHANNEL_PROF_TEAM, user.user(), user.jwt(),
+                body == null ? null : body.content(),
+                body == null ? null : body.messageType(),
+                body == null ? null : body.title());
+    }
+
+    @MessageMapping("/projects/{projectId}/teams/{teamId}/prof/typing")
+    public void typingProfTeam(@DestinationVariable UUID projectId, @DestinationVariable UUID teamId,
+                               @Payload TypingRequest body, Principal principal) {
+        if (principal instanceof StompPrincipal user) {
+            chat.typing(projectId, teamId, ChatMessage.CHANNEL_PROF_TEAM, user.user(), user.jwt(), body != null && body.typing());
+        }
+    }
+
+    @MessageMapping("/direct/{professorId}/{studentId}/send")
+    public void sendDirect(@DestinationVariable UUID professorId, @DestinationVariable UUID studentId,
+                           @Payload SendMessageRequest body, Principal principal) {
+        StompPrincipal user = requireUser(principal);
+        chat.sendText(professorId, studentId, ChatMessage.CHANNEL_DIRECT, user.user(), user.jwt(),
+                body == null ? null : body.content(),
+                body == null ? null : body.messageType(),
+                body == null ? null : body.title());
+    }
+
+    @MessageMapping("/direct/{professorId}/{studentId}/typing")
+    public void typingDirect(@DestinationVariable UUID professorId, @DestinationVariable UUID studentId,
+                             @Payload TypingRequest body, Principal principal) {
+        if (principal instanceof StompPrincipal user) {
+            chat.typing(professorId, studentId, ChatMessage.CHANNEL_DIRECT, user.user(), user.jwt(), body != null && body.typing());
+        }
+    }
+
+    private static StompPrincipal requireUser(Principal principal) {
+        if (!(principal instanceof StompPrincipal user)) {
+            throw new ResponseStatusException(org.springframework.http.HttpStatus.UNAUTHORIZED, "Authentification requise.");
+        }
+        return user;
+    }
+
+    /** Une erreur (message vide, trop long, accès refusé…) revient seulement à l'expéditeur sur /user/queue/errors. */
     @MessageExceptionHandler
     @SendToUser("/queue/errors")
     public Map<String, String> onError(Exception e) {

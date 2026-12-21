@@ -22,5 +22,8 @@ public record ProjectDto(
         List<RequirementDto> requirements,
         List<MilestoneDto> milestones,
         String descriptionPdfName,
-        List<String> tasks
+        List<String> tasks,
+        String targetNiveau,
+        String targetFiliere,
+        String targetGroupe
 ) {}

@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { FolderKanban, Plus, Pencil, Trash2, X, Code2, Search, ListFilter, RotateCcw, UploadCloud, ListChecks, Activity, ListTodo, Check } from 'lucide-react';
+import { FolderKanban, Plus, Pencil, Trash2, X, Code2, Search, ListFilter, RotateCcw, UploadCloud, ListChecks, Activity, ListTodo, Check, GraduationCap } from 'lucide-react';
 import { ProjectTeamsList } from './ProjectTeamsList';
+import { hasActiveAcademicFilter, projectAcademicTags, projectMatchesAcademic } from '../utils/academicFilter';
 import api from '../api/client';
 import { confirmAction, showToast } from '../lib/alerts';
 import { safeErrorMessage } from '../lib/safeErrorMessage';
@@ -19,7 +20,11 @@ const currentYear = () => {
   const y = new Date().getFullYear();
   return `${y}-${y + 1}`;
 };
-const EMPTY = { title: '', description: '', status: 'DRAFT', minTeamSize: 1, maxTeamSize: 3, academicYear: currentYear(), submissionDeadline: '' };
+const EMPTY = {
+  title: '', description: '', status: 'DRAFT', minTeamSize: 1, maxTeamSize: 3,
+  academicYear: currentYear(), submissionDeadline: '',
+  targetNiveau: '', targetFiliere: '', targetGroupe: '',
+};
 const EMPTY_REQUIREMENT = { skillId: '' };
 // Tâches prêtes à cocher ; le professeur peut aussi saisir ses propres tâches (1 ou plusieurs)
 const TASK_PRESETS = ['Frontend', 'Backend', 'DevOps', 'Architecture', 'Base de données', 'Tests', 'UI/UX', 'Sécurité'];
@@ -29,7 +34,17 @@ const sameTask = (a, b) => a.trim().toLowerCase() === b.trim().toLowerCase();
 const errorText = (err) => safeErrorMessage(err, 'Impossible de communiquer avec le service professeur. Réessayez dans quelques instants.');
 
 // Projets du professeur connecté (prof-service, base prof_db, via la gateway)
-export const ProjectsPanel = ({ onProjectsChange, onTrack, compact = false }) => {
+export const ProjectsPanel = ({
+  onProjectsChange,
+  onTrack,
+  compact = false,
+  academicFilter = null,
+  teamsByProject = {},
+  studentsById = {},
+  niveauOptions = [],
+  filiereOptions = [],
+  groupeOptions = [],
+}) => {
   const [projects, setProjects] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
@@ -78,6 +93,9 @@ export const ProjectsPanel = ({ onProjectsChange, onTrack, compact = false }) =>
       minTeamSize: p.minTeamSize,
       maxTeamSize: p.maxTeamSize,
       academicYear: p.academicYear || '',
+      targetNiveau: p.targetNiveau || '',
+      targetFiliere: p.targetFiliere || '',
+      targetGroupe: p.targetGroupe || '',
       descriptionPdfName: p.descriptionPdfName || '',
       submissionDeadline: p.submissionDeadline ? p.submissionDeadline.slice(0, 16) : '',
       requirements: (p.requirements || []).map((requirement) => ({ skillId: requirement.skillId || '' })),
@@ -123,6 +141,9 @@ export const ProjectsPanel = ({ onProjectsChange, onTrack, compact = false }) =>
       minTeamSize: Number(form.minTeamSize),
       maxTeamSize: Number(form.maxTeamSize),
       academicYear: form.academicYear,
+      targetNiveau: form.targetNiveau || null,
+      targetFiliere: form.targetFiliere || null,
+      targetGroupe: form.targetGroupe || null,
       submissionDeadline: form.submissionDeadline || null,
       requirements,
       milestones: (form.milestones || []).map((milestone) => ({ id: milestone.id, title: milestone.title })),
@@ -181,11 +202,13 @@ export const ProjectsPanel = ({ onProjectsChange, onTrack, compact = false }) =>
   const categories = [...new Set(skills.map((skill) => skill.category).filter(Boolean))];
   const filteredProjects = useMemo(() => projects.filter((project) => {
     const term = search.trim().toLowerCase();
-    const matchesSearch = !term || [project.title, project.description, project.academicYear].some((value) => value?.toLowerCase().includes(term));
+    const matchesSearch = !term || [project.title, project.description, project.academicYear, project.targetNiveau, project.targetFiliere, project.targetGroupe].some((value) => value?.toLowerCase().includes(term));
     const matchesStatus = statusFilter === 'ALL' || project.status === statusFilter;
     const matchesCategory = categoryFilter === 'ALL' || project.requirements?.some((requirement) => skills.find((skill) => skill.id === requirement.skillId)?.category === categoryFilter);
-    return matchesSearch && matchesStatus && matchesCategory;
-  }), [projects, search, statusFilter, categoryFilter, skills]);
+    const matchesAcademic = !hasActiveAcademicFilter(academicFilter)
+      || projectMatchesAcademic(project, teamsByProject[project.id] || [], academicFilter, studentsById);
+    return matchesSearch && matchesStatus && matchesCategory && matchesAcademic;
+  }), [projects, search, statusFilter, categoryFilter, skills, academicFilter, teamsByProject, studentsById]);
 
   return (
     <div className={`bg-white rounded-2xl border border-slate-200/80 p-6 shadow-sm space-y-4 ${compact ? '' : 'md:col-span-2'}`}>
@@ -322,6 +345,30 @@ export const ProjectsPanel = ({ onProjectsChange, onTrack, compact = false }) =>
             </label>
           </div>
 
+          <div className="space-y-3 rounded-xl border border-teal-100 bg-teal-50/50 p-4">
+            <div>
+              <span className="flex items-center gap-2 text-sm font-semibold text-slate-800"><GraduationCap className="h-4 w-4 text-teal-700" />Public cible (optionnel)</span>
+              <span className="mt-1 block text-xs text-slate-500">Permet de filtrer instantanément vos projets par année, filière et groupe (ex. 5ème année / DSIO / 5DSIO G2).</span>
+            </div>
+            <div className="grid gap-3 sm:grid-cols-3">
+              <label className="block text-xs font-medium text-slate-600">
+                Année / Niveau
+                <input list="proj-niveau-opts" className={inputCls} value={form.targetNiveau} onChange={set('targetNiveau')} maxLength={80} placeholder="Ex. 5ème année" />
+                <datalist id="proj-niveau-opts">{niveauOptions.map((v) => <option key={v} value={v} />)}</datalist>
+              </label>
+              <label className="block text-xs font-medium text-slate-600">
+                Filière
+                <input list="proj-filiere-opts" className={inputCls} value={form.targetFiliere} onChange={set('targetFiliere')} maxLength={120} placeholder="Ex. DSIO / IIR" />
+                <datalist id="proj-filiere-opts">{filiereOptions.map((v) => <option key={v} value={v} />)}</datalist>
+              </label>
+              <label className="block text-xs font-medium text-slate-600">
+                Groupe
+                <input list="proj-groupe-opts" className={inputCls} value={form.targetGroupe} onChange={set('targetGroupe')} maxLength={80} placeholder="Ex. 5DSIO G2" />
+                <datalist id="proj-groupe-opts">{groupeOptions.map((v) => <option key={v} value={v} />)}</datalist>
+              </label>
+            </div>
+          </div>
+
           <label className="block text-xs font-medium text-slate-600 sm:max-w-xs">
             Date limite de soumission
             <input className={inputCls} type="datetime-local" value={form.submissionDeadline} onChange={set('submissionDeadline')} />
@@ -365,6 +412,21 @@ export const ProjectsPanel = ({ onProjectsChange, onTrack, compact = false }) =>
                 <span className={`text-[11px] font-semibold px-2.5 py-0.5 rounded-full border ${STATUS_STYLE[p.status]}`}>{STATUS_LABEL[p.status]}</span>
               </div>
               {p.description && <p className="text-xs text-slate-600 whitespace-pre-line line-clamp-3">{p.description}</p>}
+              {(() => {
+                const tags = projectAcademicTags(p, teamsByProject[p.id] || [], studentsById);
+                const items = [
+                  ...tags.niveaux.map((v) => ({ v, cls: 'bg-sky-50 text-sky-800 border-sky-200' })),
+                  ...tags.filieres.map((v) => ({ v, cls: 'bg-teal-50 text-teal-800 border-teal-200' })),
+                  ...tags.groupes.map((v) => ({ v, cls: 'bg-indigo-50 text-indigo-800 border-indigo-200' })),
+                ];
+                return items.length > 0 ? (
+                  <div className="flex flex-wrap gap-1.5">
+                    {items.map(({ v, cls }) => (
+                      <span key={`${cls}-${v}`} className={`rounded-full border px-2.5 py-0.5 text-[10px] font-bold ${cls}`}>{v}</span>
+                    ))}
+                  </div>
+                ) : null;
+              })()}
               {p.descriptionPdfName && <p className="text-xs font-medium text-emerald-800">PDF joint : {p.descriptionPdfName}</p>}
               {p.requirements?.length > 0 && <div className="flex flex-wrap gap-1.5">{p.requirements.map((requirement) => { const skill = skills.find((candidate) => candidate.id === requirement.skillId); return <span key={requirement.skillId} className="rounded-full border border-emerald-100 bg-emerald-50 px-2.5 py-1 text-[10px] font-semibold text-emerald-800">{skill?.name || 'Compétence'}</span>; })}</div>}
               {p.tasks?.length > 0 && <div className="flex flex-wrap items-center gap-1.5"><span className="text-[10px] font-semibold uppercase tracking-wide text-slate-400">Tâches</span>{p.tasks.map((task) => <span key={task} className="rounded-full border border-amber-200 bg-amber-50 px-2.5 py-1 text-[10px] font-semibold text-amber-900">{task}</span>)}</div>}

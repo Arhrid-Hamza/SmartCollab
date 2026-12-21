@@ -76,11 +76,23 @@ export const ProjectTeamsList = ({ project }) => {
               )}
               {(teams || []).map((team) => (
                 <article key={team.id} className="rounded-xl border border-slate-200 bg-slate-50 p-3">
-                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
                     <h4 className="text-sm font-bold text-slate-900">{team.name}</h4>
-                    <span className="text-[11px] text-slate-500">
-                      Créé le {new Date(team.createdAt).toLocaleDateString('fr-FR', { day: '2-digit', month: 'short', year: 'numeric' })}
-                    </span>
+                    <div className="flex items-center gap-2">
+                      {(() => {
+                        const minis = (team.taskProgress || []).flatMap((t) => t.miniTasks || []);
+                        const done = minis.filter((m) => m.status === 'FINI').length;
+                        const pct = minis.length ? Math.round((done / minis.length) * 100) : null;
+                        return pct !== null ? (
+                          <span className="rounded-full bg-emerald-100 px-2 py-0.5 text-[10px] font-bold text-emerald-800">
+                            {done}/{minis.length} mini-tâches ({pct}%)
+                          </span>
+                        ) : null;
+                      })()}
+                      <span className="text-[11px] text-slate-500">
+                        Créé le {new Date(team.createdAt).toLocaleDateString('fr-FR', { day: '2-digit', month: 'short', year: 'numeric' })}
+                      </span>
+                    </div>
                   </div>
                   <div className="mt-2 grid gap-2 sm:grid-cols-2 lg:grid-cols-5">
                     <Info title="Projet choisi" value={team.projectTitle || project.title} />

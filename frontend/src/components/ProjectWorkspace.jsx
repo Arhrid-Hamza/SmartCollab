@@ -1,11 +1,12 @@
 import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
 import { createPortal } from 'react-dom';
-import { Inbox } from 'lucide-react';
+import { Inbox, Lock } from 'lucide-react';
 import api, { assetUrl } from '../api/client';
 import { useAuth } from '../context/AuthContext';
 import ContextMeter from './ContextMeter';
 import TasksFlow from './TasksFlow';
+import GroupMessage from './GroupMessage';
 import ProjectPins from './ProjectPins';
 import ProjectSidePanel from './ProjectSidePanel';
 import WaveBackground from './WaveBackground';
@@ -19,7 +20,7 @@ import appLogo from '../assets/emsicollab-logo.png';
  */
 
 // Avancement (en %) de chaque étudiant : à brancher sur la logique de calcul plus tard.
-const progressOf = () => 0;
+
 
 // Cartes noires dégradées vers le gris, même teinte de base que la carte d'avancement (#19191b)
 const CARD = {
@@ -77,8 +78,10 @@ const ProjectWorkspace = ({ project, hue = 152 }) => {
     return () => document.body.classList.remove('has-wave-bg');
   }, []);
 
+  const [application, setApplication] = useState(null);
   const [members, setMembers] = useState(null);
   const [teamId, setTeamId] = useState(null);
+  const [teamMilestones, setTeamMilestones] = useState({});
   const [panel, setPanel] = useState(null); // raccourci du Pin Cluster ouvert (menu à droite)
   const [cardsDone, setCardsDone] = useState(false); // les cartes ont fini leur animation : le Pin Cluster peut apparaître
   const [prof, setProf] = useState(null);
@@ -128,7 +131,10 @@ const ProjectWorkspace = ({ project, hue = 152 }) => {
       try {
         const teams = await api.get(`/students/projects/${project.id}/teams`);
         const mine = (teams.data || []).find((t) => (t.memberIds || []).includes(user?.id));
-        if (alive) setTeamId(mine?.id || null);
+        if (alive) {
+          setTeamId(mine?.id || null);
+          setTeamMilestones(mine?.milestoneProgress || {});
+        }
         const ids = mine?.memberIds || [user?.id];
         const mates = await api.get('/users/me/classmates').catch(() => ({ data: [] }));
         const byId = new Map((mates.data || []).map((c) => [c.id, c]));
@@ -162,7 +168,30 @@ const ProjectWorkspace = ({ project, hue = 152 }) => {
     };
   }, [project.id, project.professorId]);
 
-  const items = (members || []).map((m) => ({ label: nameOf(m), tokens: progressOf(m), color: colorFor(m.id) }));
+  useEffect(() => {
+    let active = true;
+    const load = () => {
+      api.get('/projects/applications/mine').then(({ data }) => {
+        if (active) setApplication(data.find((item) => item.projectId === project.id && item.status === 'APPROVED') || null);
+      }).catch(() => {});
+      api.get(`/students/projects/${project.id}/teams`).then(({ data }) => {
+        if (!active) return;
+        const mine = (data || []).find((t) => (t.memberIds || []).includes(user?.id));
+        if (mine) setTeamMilestones(mine.milestoneProgress || {});
+      }).catch(() => {});
+    };
+    load();
+    const timer = window.setInterval(load, 15000);
+    return () => { active = false; window.clearInterval(timer); };
+  }, [project.id, user?.id]);
+
+  const milestones = project.milestones || [];
+  const mergedProgress = { ...(application?.milestoneProgress || {}), ...teamMilestones };
+  const items = milestones.map((step, index) => ({
+    label: step.title,
+    tokens: mergedProgress[step.id] === 'COMPLETED' ? 2 : mergedProgress[step.id] === 'IN_PROGRESS' ? 1 : 0,
+    color: colorFor(index),
+  }));
 
   const ready = !!members && !!offset;
   // même apparition que la carte d'avancement : fondu + zoom depuis le centre, tout en même temps
@@ -194,8 +223,8 @@ const ProjectWorkspace = ({ project, hue = 152 }) => {
               compactLabel="État d'avancement du projet"
               compactWidth={310}
               remainingLabel="Reste à réaliser"
-              formatValue={(n) => `${n} %`}
-              limit={100}
+              formatValue={(n) => `${Math.round(n * 100 / Math.max(1, milestones.length * 2))} %`}
+              limit={Math.max(1, milestones.length * 2)}
               segments={48}
               items={items}
               showRemaining
@@ -235,16 +264,19 @@ const ProjectWorkspace = ({ project, hue = 152 }) => {
             className={`overflow-hidden rounded-[22px] ${panel ? 'lg:col-start-1 lg:row-start-2' : ''}`}
             style={{ ...CARD, transformOrigin: '50% 50%' }}
           >
-            <header className="flex min-h-[56px] items-center justify-center px-6 py-3" style={HEAD}>
-              <h2 className="m-0 mx-auto max-w-md text-center text-base font-bold leading-snug text-white">
+            <header className="flex min-h-[56px] flex-wrap items-center justify-center gap-2 px-6 py-3" style={HEAD}>
+              <h2 className="m-0 text-center text-base font-bold leading-snug text-white">
                 Ressources et annonces du professeur
               </h2>
+              <span className="inline-flex items-center gap-1 rounded-full bg-emerald-400/15 px-2 py-0.5 text-[10px] font-semibold text-emerald-200">
+                <Lock className="h-2.5 w-2.5" /> Prof & équipe
+              </span>
             </header>
-            <div className="flex min-h-[316px]">
+            <div className="flex h-[340px]">
               {/* Colonne de gauche : professeur (photo + nom), nom du groupe, logo en bas */}
-              <aside className="flex w-[230px] flex-shrink-0 flex-col p-4" style={{ borderRight: '1px solid rgba(255,255,255,0.1)' }}>
+              <aside className="hidden w-[200px] flex-shrink-0 flex-col p-4 sm:flex" style={{ borderRight: '1px solid rgba(255,255,255,0.1)' }}>
                 <div className="flex items-center gap-3">
-                  <ProfAvatar prof={prof} />
+                  <ProfAvatar prof={prof} size={44} />
                   <span
                     className="min-w-0 flex-1 truncate text-sm font-semibold leading-tight text-white"
                     title={prof ? `${prof.firstName ?? ''} ${prof.lastName ?? ''}`.trim() : 'Professeur'}
@@ -256,16 +288,28 @@ const ProjectWorkspace = ({ project, hue = 152 }) => {
                 <p className="m-0 text-[11px] uppercase tracking-wide text-white/50">Groupe</p>
                 <p className="m-0 mt-1 break-words text-sm font-semibold text-white">{user?.groupe || '—'}</p>
                 <div className="mt-auto flex justify-center pt-4">
-                  <WhiteLogo size={64} />
+                  <WhiteLogo size={54} />
                 </div>
               </aside>
-              {/* Messages et ressources du professeur */}
-              <div className="flex flex-1 flex-col items-center justify-center gap-2 p-6 text-center">
-                <Inbox className="h-7 w-7 text-white/35" strokeWidth={1.6} aria-hidden="true" />
-                <p className="m-0 text-sm font-semibold text-white/75">Aucun message pour le moment</p>
-                <p className="m-0 max-w-[220px] text-xs leading-relaxed text-white/45">
-                  Les annonces et les ressources de votre professeur apparaîtront ici
-                </p>
+              {/* Discussion directe Prof ↔ Équipe */}
+              <div className="flex min-w-0 flex-1 flex-col">
+                {teamId ? (
+                  <GroupMessage
+                    projectId={project.id}
+                    teamId={teamId}
+                    channel="PROF_TEAM"
+                    emptyTitle="Aucun message du professeur"
+                    emptyDescription="Les annonces, notes de cours, TP et PDF de votre professeur apparaîtront ici en direct."
+                  />
+                ) : (
+                  <div className="flex flex-1 flex-col items-center justify-center gap-2 p-6 text-center">
+                    <Inbox className="h-7 w-7 text-white/35" strokeWidth={1.6} aria-hidden="true" />
+                    <p className="m-0 text-sm font-semibold text-white/75">Aucun message pour le moment</p>
+                    <p className="m-0 max-w-[220px] text-xs leading-relaxed text-white/45">
+                      Rejoignez un groupe pour accéder au canal avec votre professeur.
+                    </p>
+                  </div>
+                )}
               </div>
             </div>
           </motion.section>

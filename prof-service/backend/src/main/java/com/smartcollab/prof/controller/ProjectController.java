@@ -67,6 +67,12 @@ public class ProjectController {
         return visits.record(me.userId(), id);
     }
 
+    @GetMapping("/{id}/visits")
+    @PreAuthorize("hasRole('PROFESSOR')")
+    public List<ProjectVisitDto> projectVisits(@AuthenticationPrincipal AuthenticatedUser me, @PathVariable UUID id) {
+        return visits.forProject(me.userId(), id);
+    }
+
     @PutMapping(value = "/{id}", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
     @PreAuthorize("hasRole('PROFESSOR')")
     public ProjectDto update(@AuthenticationPrincipal AuthenticatedUser me, @PathVariable UUID id,
@@ -90,6 +96,18 @@ public class ProjectController {
     @PreAuthorize("hasRole('PROFESSOR')")
     public ProjectDto setStatus(@AuthenticationPrincipal AuthenticatedUser me, @PathVariable UUID id, @RequestBody StatusRequest request) {
         return service.setStatus(me.userId(), id, request.status());
+    }
+
+    @PostMapping("/{id}/mark-assigned")
+    @PreAuthorize("hasAnyRole('STUDENT', 'PROFESSOR')")
+    public ProjectDto markAssigned(@PathVariable UUID id) {
+        return service.markAssigned(id);
+    }
+
+    @PostMapping("/{id}/mark-published-if-idle")
+    @PreAuthorize("hasRole('PROFESSOR')")
+    public ProjectDto markPublishedIfIdle(@AuthenticationPrincipal AuthenticatedUser me, @PathVariable UUID id) {
+        return service.markPublishedIfIdle(me.userId(), id);
     }
 
     @DeleteMapping("/{id}")

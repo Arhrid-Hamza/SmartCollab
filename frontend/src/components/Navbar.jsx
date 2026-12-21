@@ -61,7 +61,7 @@ const SearchBar = ({ value, onChange, placeholder, loading = false }) => (
   </motion.label>
 );
 
-export const Navbar = ({ onBack, onHome, moduleNav, hideSearch = false, search = '', onSearch, searchPlaceholder = 'Rechercher…', searchLoading = false, accentHue = null }) => {
+export const Navbar = ({ onBack, onHome, moduleNav, hideSearch = false, search = '', onSearch, searchPlaceholder = 'Rechercher…', searchLoading = false, accentHue = null, notificationCount = 0, onNotifications }) => {
   const { user, logout } = useAuth();
   // Page d'un module : la barre et le pill nav prennent la couleur (teinte) de la carte sur laquelle l'étudiant a cliqué
   const accent = accentHue !== null && accentHue !== undefined ? `hsl(${accentHue} 68% 30%)` : null;
@@ -97,11 +97,17 @@ export const Navbar = ({ onBack, onHome, moduleNav, hideSearch = false, search =
   const notificationButton = (
     <button
       type="button"
+      onClick={onNotifications}
       title="Notifications"
-      aria-label="Notifications"
-      className="inline-flex items-center justify-center p-2 rounded-lg text-white/80 hover:text-white hover:bg-white/15 transition-colors"
+      aria-label={notificationCount > 0 ? `Notifications (${notificationCount})` : 'Notifications'}
+      className="relative inline-flex items-center justify-center p-2 rounded-lg text-white/80 hover:text-white hover:bg-white/15 transition-colors"
     >
       <Bell className="w-5 h-5" />
+      {notificationCount > 0 && (
+        <span className="absolute -right-0.5 -top-0.5 flex h-4 min-w-[16px] items-center justify-center rounded-full bg-amber-400 px-1 text-[10px] font-bold text-slate-950 shadow">
+          {notificationCount > 99 ? '99+' : notificationCount}
+        </span>
+      )}
     </button>
   );
 
@@ -219,9 +225,19 @@ export const Navbar = ({ onBack, onHome, moduleNav, hideSearch = false, search =
   }
 
   return (
-    <EmsiBar showSocials={false}>
+    <EmsiBar showSocials={false} onLogoClick={onHome || onBack}>
       {user && (
-        <div className="flex items-center space-x-3">
+        <div className="flex items-center space-x-2 sm:space-x-3">
+          {onBack && (
+            <button
+              type="button"
+              onClick={onBack}
+              className="inline-flex items-center gap-1.5 rounded-full bg-white/15 px-3 py-1.5 text-xs font-semibold text-white transition hover:bg-white/25"
+            >
+              <ArrowLeft className="h-3.5 w-3.5" />
+              <span className="hidden sm:inline">Accueil</span>
+            </button>
+          )}
           <div className="flex items-center space-x-3 bg-white/10 border border-white/20 rounded-full pl-4 pr-2 py-1.5 text-white">
             <div className="text-left hidden md:block">
               <p className="text-xs font-semibold leading-tight">
@@ -237,6 +253,7 @@ export const Navbar = ({ onBack, onHome, moduleNav, hideSearch = false, search =
               {badge.label}
             </span>
           </div>
+          {onNotifications && notificationButton}
           {logoutButton}
         </div>
       )}

@@ -139,9 +139,11 @@ const Stats = ({ projectId, teamId }) => {
 const ProjectSidePanel = ({ id, project, teamId, hue, badges = {}, onChange, onClose }) => {
   const pins = pinsFor(hue);
   const [chatSeen, setChatSeen] = useState(id === 'groupe-message'); // le chat reste monté une fois ouvert : brouillon et messages conservés
+  const [profSeen, setProfSeen] = useState(id === 'prof');
 
   useEffect(() => {
     if (id === 'groupe-message') setChatSeen(true);
+    if (id === 'prof') setProfSeen(true);
   }, [id]);
 
   useEffect(() => {
@@ -218,10 +220,22 @@ const ProjectSidePanel = ({ id, project, teamId, hue, badges = {}, onChange, onC
       </header>
       {chatSeen && (
         <div className={id === 'groupe-message' ? 'flex min-h-0 flex-1 flex-col' : 'hidden'}>
-          <GroupMessage key={`${project.id}:${teamId}`} projectId={project.id} teamId={teamId} />
+          <GroupMessage key={`team:${project.id}:${teamId}`} projectId={project.id} teamId={teamId} channel="TEAM" />
         </div>
       )}
-      {id !== 'groupe-message' && (
+      {profSeen && (
+        <div className={id === 'prof' ? 'flex min-h-0 flex-1 flex-col' : 'hidden'}>
+          <GroupMessage
+            key={`prof:${project.id}:${teamId}`}
+            projectId={project.id}
+            teamId={teamId}
+            channel="PROF_TEAM"
+            emptyTitle="Discussion avec le professeur"
+            emptyDescription="Posez vos questions ou consultez les notes de cours, TP et PDF partagés avec votre équipe."
+          />
+        </div>
+      )}
+      {id !== 'groupe-message' && id !== 'prof' && (
         <motion.div
           key={id}
           initial={{ opacity: 0, y: 10 }}
