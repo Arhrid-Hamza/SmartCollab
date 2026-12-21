@@ -17,8 +17,8 @@ export default function AcademicFilterBar({
 }) {
   const active = hasActiveAcademicFilter(filter);
 
-  const setNiveau = (niveau) => onChange({ niveau, filiere: '', groupe: '' });
-  const setFiliere = (filiere) => onChange({ ...filter, filiere, groupe: '' });
+  const setNiveau = (niveau) => onChange({ ...filter, niveau });
+  const setFiliere = (filiere) => onChange({ ...filter, filiere });
   const setGroupe = (groupe) => onChange({ ...filter, groupe });
   const reset = () => onChange({ niveau: '', filiere: '', groupe: '' });
 
@@ -39,7 +39,7 @@ export default function AcademicFilterBar({
           </span>
           <div>
             <h2 className="text-sm font-bold text-slate-900">Filtrage rapide par classe</h2>
-            <p className="text-xs text-slate-500">Filtrez projets, équipes, étudiants et messagerie en un clic.</p>
+            <p className="text-xs text-slate-500">Filtrez vos projets par année, filière ou groupe en un clic.</p>
           </div>
         </div>
 
@@ -106,7 +106,7 @@ export default function AcademicFilterBar({
           >
             Tous
           </button>
-          {groupeOptions.slice(0, 10).map((g) => {
+          {groupeOptions.map((g) => {
             const on = norm(filter.groupe) === norm(g);
             return (
               <button

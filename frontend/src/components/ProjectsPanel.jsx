@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { FolderKanban, Plus, Pencil, Trash2, X, Code2, Search, ListFilter, RotateCcw, UploadCloud, ListChecks, Activity, ListTodo, Check, GraduationCap } from 'lucide-react';
+import { ArrowLeft, FolderKanban, Plus, Pencil, Trash2, X, Code2, Search, ListFilter, RotateCcw, UploadCloud, ListChecks, Activity, ListTodo, Check, GraduationCap } from 'lucide-react';
 import { ProjectTeamsList } from './ProjectTeamsList';
-import { hasActiveAcademicFilter, projectAcademicTags, projectMatchesAcademic } from '../utils/academicFilter';
+import { ALL_FILIERES, ALL_GROUPES, ALL_NIVEAUX, hasActiveAcademicFilter, norm, projectAcademicTags, projectMatchesAcademic, uniqueSorted } from '../utils/academicFilter';
 import api from '../api/client';
 import { confirmAction, showToast } from '../lib/alerts';
 import { safeErrorMessage } from '../lib/safeErrorMessage';
@@ -44,6 +44,9 @@ export const ProjectsPanel = ({
   niveauOptions = [],
   filiereOptions = [],
   groupeOptions = [],
+  autoOpenCreate = false,
+  onAutoOpenHandled,
+  onFormOpenChange,
 }) => {
   const [projects, setProjects] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -75,12 +78,28 @@ export const ProjectsPanel = ({
     load();
   }, []);
 
+  useEffect(() => {
+    onFormOpenChange?.(Boolean(form));
+    if (form) {
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
+  }, [form, onFormOpenChange]);
+
+  useEffect(() => () => onFormOpenChange?.(false), [onFormOpenChange]);
+
   const openNew = () => {
     setError('');
     setDescriptionPdf(null);
     setTaskDraft('');
     setForm({ ...EMPTY, requirements: [{ ...EMPTY_REQUIREMENT }], milestones: [], tasks: [] });
   };
+
+  useEffect(() => {
+    if (autoOpenCreate) {
+      openNew();
+      onAutoOpenHandled?.();
+    }
+  }, [autoOpenCreate, onAutoOpenHandled]);
   const openEdit = (p) => {
     setError('');
     setDescriptionPdf(null);
@@ -199,6 +218,9 @@ export const ProjectsPanel = ({
   };
 
   const inputCls = 'w-full rounded-lg border border-slate-300 px-3 py-2 text-sm outline-none focus:border-emerald-500 focus:ring-2 focus:ring-emerald-100';
+  const allNiveaux = useMemo(() => uniqueSorted([...ALL_NIVEAUX, ...niveauOptions, form?.targetNiveau]), [niveauOptions, form?.targetNiveau]);
+  const allFilieres = useMemo(() => uniqueSorted([...ALL_FILIERES, ...filiereOptions, form?.targetFiliere]), [filiereOptions, form?.targetFiliere]);
+  const allGroupes = useMemo(() => uniqueSorted([...ALL_GROUPES, ...groupeOptions, form?.targetGroupe]), [groupeOptions, form?.targetGroupe]);
   const categories = [...new Set(skills.map((skill) => skill.category).filter(Boolean))];
   const filteredProjects = useMemo(() => projects.filter((project) => {
     const term = search.trim().toLowerCase();
@@ -210,35 +232,39 @@ export const ProjectsPanel = ({
     return matchesSearch && matchesStatus && matchesCategory && matchesAcademic;
   }), [projects, search, statusFilter, categoryFilter, skills, academicFilter, teamsByProject, studentsById]);
 
-  return (
-    <div className={`bg-white rounded-2xl border border-slate-200/80 p-6 shadow-sm space-y-4 ${compact ? '' : 'md:col-span-2'}`}>
-      <div className="flex items-center justify-between">
-        <h3 className="text-base font-bold text-slate-900 flex items-center gap-2">
-          <FolderKanban className="w-5 h-5 text-emerald-600" />
-          Mes projets
-        </h3>
-        {!form && (
-          <button
-            type="button"
-            onClick={openNew}
-            className="inline-flex items-center gap-1.5 px-4 py-1.5 rounded-full bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold transition-colors"
-          >
-            <Plus className="w-3.5 h-3.5" />
-            Nouveau projet
-          </button>
-        )}
-      </div>
+  if (form) {
+    return (
+      <section className="mx-auto w-full max-w-4xl space-y-4">
+        <button
+          type="button"
+          onClick={() => setForm(null)}
+          className="inline-flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-4 py-2 text-sm font-semibold text-slate-700 shadow-sm transition hover:border-emerald-300 hover:bg-emerald-50"
+        >
+          <ArrowLeft className="h-4 w-4" /> Retour aux projets
+        </button>
 
-      {error && <p className="text-sm text-red-600 bg-red-50 border border-red-100 rounded-lg px-3 py-2">{error}</p>}
-
-      {form && (
-        <form onSubmit={submit} className="space-y-3 p-4 rounded-xl bg-slate-50 border border-slate-200">
-          <div className="flex items-center justify-between">
-            <span className="text-sm font-semibold text-slate-800">{form.id ? 'Modifier le projet' : 'Nouveau projet'}</span>
-            <button type="button" onClick={() => setForm(null)} aria-label="Fermer" className="p-1 rounded-md hover:bg-slate-200">
-              <X className="w-4 h-4 text-slate-600" />
+        <div className="overflow-hidden rounded-3xl border border-slate-200/90 bg-white shadow-sm">
+          <div className="flex items-center justify-between gap-3 border-b border-slate-100 bg-gradient-to-r from-[#063a26] via-[#0c5d3e] to-[#0f766e] px-6 py-5 text-white">
+            <div>
+              <p className="text-[11px] font-bold uppercase tracking-[0.16em] text-emerald-200">
+                {form.id ? 'Modification du projet' : 'Création de projet'}
+              </p>
+              <h2 className="mt-1 text-xl font-bold tracking-tight sm:text-2xl">
+                {form.id ? (form.title || 'Modifier le projet') : 'Nouveau projet'}
+              </h2>
+            </div>
+            <button
+              type="button"
+              onClick={() => setForm(null)}
+              aria-label="Fermer"
+              className="rounded-xl bg-white/10 p-2 text-white/80 transition hover:bg-white/20 hover:text-white"
+            >
+              <X className="h-5 w-5" />
             </button>
           </div>
+
+          <form id="project-create-form" onSubmit={submit} className="space-y-4 p-5 sm:p-7">
+            {error && <p role="alert" className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">{error}</p>}
 
           <label className="block text-xs font-medium text-slate-600">
             Titre
@@ -353,18 +379,24 @@ export const ProjectsPanel = ({
             <div className="grid gap-3 sm:grid-cols-3">
               <label className="block text-xs font-medium text-slate-600">
                 Année / Niveau
-                <input list="proj-niveau-opts" className={inputCls} value={form.targetNiveau} onChange={set('targetNiveau')} maxLength={80} placeholder="Ex. 5ème année" />
-                <datalist id="proj-niveau-opts">{niveauOptions.map((v) => <option key={v} value={v} />)}</datalist>
+                <select className={inputCls} value={form.targetNiveau} onChange={set('targetNiveau')}>
+                  <option value="">Toutes les années</option>
+                  {allNiveaux.map((v) => <option key={norm(v)} value={v}>{v}</option>)}
+                </select>
               </label>
               <label className="block text-xs font-medium text-slate-600">
                 Filière
-                <input list="proj-filiere-opts" className={inputCls} value={form.targetFiliere} onChange={set('targetFiliere')} maxLength={120} placeholder="Ex. DSIO / IIR" />
-                <datalist id="proj-filiere-opts">{filiereOptions.map((v) => <option key={v} value={v} />)}</datalist>
+                <select className={inputCls} value={form.targetFiliere} onChange={set('targetFiliere')}>
+                  <option value="">Toutes les filières</option>
+                  {allFilieres.map((v) => <option key={norm(v)} value={v}>{v}</option>)}
+                </select>
               </label>
               <label className="block text-xs font-medium text-slate-600">
                 Groupe
-                <input list="proj-groupe-opts" className={inputCls} value={form.targetGroupe} onChange={set('targetGroupe')} maxLength={80} placeholder="Ex. 5DSIO G2" />
-                <datalist id="proj-groupe-opts">{groupeOptions.map((v) => <option key={v} value={v} />)}</datalist>
+                <select className={inputCls} value={form.targetGroupe} onChange={set('targetGroupe')}>
+                  <option value="">Tous les groupes</option>
+                  {allGroupes.map((v) => <option key={norm(v)} value={v}>{v}</option>)}
+                </select>
               </label>
             </div>
           </div>
@@ -374,16 +406,38 @@ export const ProjectsPanel = ({
             <input className={inputCls} type="datetime-local" value={form.submissionDeadline} onChange={set('submissionDeadline')} />
           </label>
 
-          <div className="flex gap-2 justify-end">
-            <button type="button" onClick={() => setForm(null)} className="px-4 py-1.5 rounded-full border border-slate-300 text-xs font-semibold text-slate-700 hover:bg-white">
+          <div className="flex gap-2 justify-end border-t border-slate-100 pt-4">
+            <button type="button" onClick={() => setForm(null)} className="px-5 py-2.5 rounded-xl border border-slate-300 text-sm font-semibold text-slate-700 hover:bg-slate-50">
               Annuler
             </button>
-            <button type="submit" disabled={saving} className="px-4 py-1.5 rounded-full bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 text-white text-xs font-semibold">
-              {saving ? 'Enregistrement…' : 'Enregistrer'}
+            <button type="submit" disabled={saving} className="px-6 py-2.5 rounded-xl bg-emerald-700 hover:bg-emerald-800 disabled:opacity-50 text-white text-sm font-bold shadow-sm">
+              {saving ? 'Enregistrement…' : (form.id ? 'Enregistrer les modifications' : 'Créer le projet')}
             </button>
           </div>
         </form>
-      )}
+        </div>
+      </section>
+    );
+  }
+
+  return (
+    <div className={`bg-white rounded-2xl border border-slate-200/80 p-6 shadow-sm space-y-4 ${compact ? '' : 'md:col-span-2'}`}>
+      <div className="flex items-center justify-between">
+        <h3 className="text-base font-bold text-slate-900 flex items-center gap-2">
+          <FolderKanban className="w-5 h-5 text-emerald-600" />
+          Mes projets
+        </h3>
+        <button
+          type="button"
+          onClick={openNew}
+          className="inline-flex items-center gap-1.5 px-4 py-1.5 rounded-full bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold transition-colors"
+        >
+          <Plus className="w-3.5 h-3.5" />
+          Nouveau projet
+        </button>
+      </div>
+
+      {error && <p className="text-sm text-red-600 bg-red-50 border border-red-100 rounded-lg px-3 py-2">{error}</p>}
 
       {loading ? (
         <p className="text-sm text-slate-500">Chargement…</p>

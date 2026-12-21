@@ -1,3 +1,26 @@
+/** Référentiel complet EMSI (utilisé dans tous les selects Niveau / Filière / Groupe). */
+export const ALL_NIVEAUX = ['1ère année', '2ème année', '3ème année', '4ème année', '5ème année'];
+
+export const ALL_FILIERES = [
+  'Ingénierie Informatique et Réseaux (IIR)',
+  'Ingénierie des Automatismes et Informatique Industrielle (IAII)',
+  'Génie Électrique et Systèmes Intelligents (GESI)',
+  'Génie Industriel (GI)',
+  'Génie Civil, Bâtiments et Travaux Publics (GCBTP)',
+  'Génie Financier et Audit (GFA)',
+  'Ingénierie Financière et Audit (IFA)',
+];
+
+export const DEFAULT_GROUPES_BY_NIVEAU = {
+  '1ère année': ['1AP G1', '1AP G2', '1AP G3', '1AP G4'],
+  '2ème année': ['2AP G1', '2AP G2', '2AP G3', '2AP G4'],
+  '3ème année': ['3IIR G1', '3IIR G2', '3IIR G3', '3GI G1'],
+  '4ème année': ['4IIR G1', '4IIR G2', '4IIR G3', '4GI G1'],
+  '5ème année': ['5DSIO G1', '5DSIO G2', '5IIR G1', '5IIR G2'],
+};
+
+export const ALL_GROUPES = Object.values(DEFAULT_GROUPES_BY_NIVEAU).flat();
+
 /** Normalisation tolérante aux accents, à la casse et aux espaces multiples. */
 export const norm = (value) => String(value || '')
   .normalize('NFD')

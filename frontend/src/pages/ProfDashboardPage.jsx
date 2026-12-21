@@ -2,19 +2,21 @@ import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 import {
   Activity, ArrowRight, BookOpen, CalendarDays, CheckCircle2, ChevronRight,
-  ClipboardList, Crown, FolderKanban, LayoutDashboard, ListChecks,
+  Crown, FolderKanban, LayoutDashboard, ListChecks,
   MessageSquare, Plus, Search, Send, Sparkles, Users,
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { Navbar } from '../components/Navbar';
 import { ProjectsPanel } from '../components/ProjectsPanel';
-import { ApplicationsPanel } from '../components/ApplicationsPanel';
 import { ProjectTrackingPanel } from '../components/ProjectTrackingPanel';
 import { ModuleContentPanel } from '../components/ModuleContentPanel';
 import ProfessorMessaging from '../components/ProfessorMessaging';
 import AcademicFilterBar from '../components/AcademicFilterBar';
 import { fetchConversationsSummary, fetchDirectSummaries } from '../services/chatService';
 import {
+  ALL_FILIERES,
+  ALL_GROUPES,
+  ALL_NIVEAUX,
   hasActiveAcademicFilter,
   norm,
   projectAcademicTags,
@@ -28,7 +30,6 @@ import api from '../api/client';
 const NAV_ITEMS = [
   { id: 'overview', label: 'Vue d’ensemble', Icon: LayoutDashboard },
   { id: 'projects', label: 'Mes projets', Icon: FolderKanban },
-  { id: 'applications', label: 'Candidatures', Icon: ClipboardList },
   { id: 'students', label: 'Étudiants', Icon: Users },
   { id: 'messaging', label: 'Messagerie', Icon: MessageSquare },
   { id: 'teaching', label: 'Cours & TP', Icon: BookOpen },
@@ -98,6 +99,8 @@ export const ProfDashboardPage = () => {
   const [applicationStats, setApplicationStats] = useState({ total: 0, pending: 0 });
   const [projectsVersion, setProjectsVersion] = useState(0);
   const [trackingProject, setTrackingProject] = useState(null);
+  const [openProjectForm, setOpenProjectForm] = useState(false);
+  const [projectFormOpen, setProjectFormOpen] = useState(false);
   const [messagingTarget, setMessagingTarget] = useState({ projectId: null, teamId: null, broadcast: false });
   const [loadError, setLoadError] = useState(false);
 
@@ -254,74 +257,40 @@ export const ProfDashboardPage = () => {
     [campusStudents],
   );
 
-  // Options en cascade : Année (niveau) → Filière → Groupe
-  // Alimentées par : enseignements du prof, étudiants du campus, équipes et public cible des projets.
+  // Options complètes : TOUS les niveaux, TOUTES les filières et TOUS les groupes
+  // (référentiel EMSI complet + valeurs personnalisées présentes en base).
   const academicOptions = useMemo(() => {
-    const niveaux = [];
-    const filieres = [];
-    const groupes = [];
-
-    const addFromAssignment = (a) => {
-      if (a?.niveau) niveaux.push(a.niveau);
-      if (!academicFilter.niveau || norm(a?.niveau) === norm(academicFilter.niveau)) {
-        (a?.groupes || []).forEach((g) => groupes.push(g));
-      }
-    };
-    (user?.enseignements || []).forEach(addFromAssignment);
-
-    campusStudents.forEach((s) => {
-      if (s.niveau) niveaux.push(s.niveau);
-      if (!academicFilter.niveau || norm(s.niveau) === norm(academicFilter.niveau)) {
-        if (s.filiere) filieres.push(s.filiere);
-        if (!academicFilter.filiere || norm(s.filiere) === norm(academicFilter.filiere)) {
-          if (s.groupe) groupes.push(s.groupe);
-        }
-      }
-    });
-
-    projects.forEach((p) => {
-      if (p.targetNiveau) niveaux.push(p.targetNiveau);
-      if (!academicFilter.niveau || norm(p.targetNiveau) === norm(academicFilter.niveau)) {
-        if (p.targetFiliere) filieres.push(p.targetFiliere);
-        if (!academicFilter.filiere || norm(p.targetFiliere) === norm(academicFilter.filiere)) {
-          if (p.targetGroupe) groupes.push(p.targetGroupe);
-        }
-      }
-      (teamsByProject[p.id] || []).forEach((team) => {
-        if (team.niveau) niveaux.push(team.niveau);
-        if (!academicFilter.niveau || norm(team.niveau) === norm(academicFilter.niveau)) {
-          if (team.groupe) groupes.push(team.groupe);
-        }
-      });
-    });
-
-    // Options complètes (sans cascade) pour les suggestions du formulaire projet
     const allNiveaux = uniqueSorted([
+      ...ALL_NIVEAUX,
       ...(user?.enseignements || []).map((a) => a?.niveau),
       ...campusStudents.map((s) => s.niveau),
       ...projects.map((p) => p.targetNiveau),
+      ...Object.values(teamsByProject).flat().map((t) => t?.niveau),
     ]);
     const allFilieres = uniqueSorted([
+      ...ALL_FILIERES,
       ...campusStudents.map((s) => s.filiere),
       ...projects.map((p) => p.targetFiliere),
     ]);
     const allGroupes = uniqueSorted([
+      ...ALL_GROUPES,
       ...(user?.enseignements || []).flatMap((a) => a?.groupes || []),
       ...campusStudents.map((s) => s.groupe),
       ...projects.map((p) => p.targetGroupe),
+      ...Object.values(teamsByProject).flat().map((t) => t?.groupe),
     ]);
 
     return {
-      niveaux: uniqueSorted(niveaux),
-      filieres: uniqueSorted(filieres),
-      groupes: uniqueSorted(groupes),
+      niveaux: allNiveaux,
+      filieres: allFilieres,
+      groupes: allGroupes,
       allNiveaux,
       allFilieres,
       allGroupes,
     };
-  }, [user?.enseignements, campusStudents, projects, teamsByProject, academicFilter.niveau, academicFilter.filiere]);
+  }, [user?.enseignements, campusStudents, projects, teamsByProject]);
 
-  const filterActive = hasActiveAcademicFilter(academicFilter);
+  const filterActive = section === 'projects' && hasActiveAcademicFilter(academicFilter);
 
   const visibleEnrichedProjects = useMemo(() => {
     if (!filterActive) return enrichedProjects;
@@ -381,8 +350,10 @@ export const ProfDashboardPage = () => {
   );
 
   const filteredCampusStudents = useMemo(
-    () => campusStudents.filter((student) => studentMatchesAcademic(student, academicFilter)),
-    [campusStudents, academicFilter],
+    () => (section === 'projects'
+      ? campusStudents.filter((student) => studentMatchesAcademic(student, academicFilter))
+      : campusStudents),
+    [section, campusStudents, academicFilter],
   );
 
   // Étudiants du campus liés à TOUS leurs projets (student_db.project_teams + project_applications)
@@ -439,14 +410,17 @@ export const ProfDashboardPage = () => {
   const resetHome = () => {
     setSection('overview');
     setTrackingProject(null);
+    setProjectFormOpen(false);
   };
   const openTracking = (project) => {
     setTrackingProject(project);
+    setProjectFormOpen(false);
     setSection('projects');
   };
   const selectSection = (id) => {
     setSection(id);
     setTrackingProject(null);
+    setProjectFormOpen(false);
     if (id !== 'messaging') setMessagingTarget({ projectId: null, teamId: null, broadcast: false });
   };
   const openProjectMessages = (projectId = null, teamId = null) => {
@@ -459,12 +433,16 @@ export const ProfDashboardPage = () => {
     setTrackingProject(null);
     setSection('messaging');
   };
+  const openCreateProject = () => {
+    setTrackingProject(null);
+    setOpenProjectForm(true);
+    setSection('projects');
+  };
 
   const metrics = [
-    { label: 'Projets créés', value: stats.total, note: `${stats.published} publié${stats.published > 1 ? 's' : ''}`, Icon: FolderKanban, tone: 'from-slate-600 to-slate-800', soft: 'bg-slate-100 text-slate-700' },
-    { label: 'Projets actifs', value: stats.active, note: `${totalTeams} équipe${totalTeams > 1 ? 's' : ''} formée${totalTeams > 1 ? 's' : ''}`, Icon: Activity, tone: 'from-emerald-500 to-teal-600', soft: 'bg-emerald-50 text-emerald-700' },
-    { label: 'Étudiants suivis', value: totalTrackedStudents, note: `Sur ${filteredCampusStudents.length} filtrés`, Icon: Users, tone: 'from-teal-500 to-cyan-600', soft: 'bg-teal-50 text-teal-700' },
-    { label: 'Candidatures', value: applicationStats.pending, note: 'À examiner', Icon: ClipboardList, tone: 'from-amber-500 to-orange-500', soft: 'bg-amber-50 text-amber-700' },
+    { label: 'Projets créés', value: projects.length, note: `${projects.filter((p) => p.status === 'PUBLISHED').length} publié${projects.filter((p) => p.status === 'PUBLISHED').length > 1 ? 's' : ''}`, Icon: FolderKanban, tone: 'from-slate-600 to-slate-800', soft: 'bg-slate-100 text-slate-700' },
+    { label: 'Projets actifs', value: enrichedProjects.filter((row) => row.isActive).length, note: `${enrichedProjects.reduce((sum, row) => sum + row.teamCount, 0)} équipe${enrichedProjects.reduce((sum, row) => sum + row.teamCount, 0) > 1 ? 's' : ''} formée${enrichedProjects.reduce((sum, row) => sum + row.teamCount, 0) > 1 ? 's' : ''}`, Icon: Activity, tone: 'from-emerald-500 to-teal-600', soft: 'bg-emerald-50 text-emerald-700' },
+    { label: 'Étudiants suivis', value: totalTrackedStudents, note: `Sur ${campusStudents.length} du campus`, Icon: Users, tone: 'from-teal-500 to-cyan-600', soft: 'bg-teal-50 text-teal-700' },
     { label: 'Messages non lus', value: unreadMessages, note: `${chatSummaries.length} fil${chatSummaries.length > 1 ? 's' : ''} actif${chatSummaries.length > 1 ? 's' : ''}`, Icon: MessageSquare, tone: 'from-emerald-600 to-emerald-800', soft: 'bg-emerald-50 text-emerald-800' },
   ];
 
@@ -476,8 +454,8 @@ export const ProfDashboardPage = () => {
         hideSearch
         onHome={resetHome}
         onBack={section !== 'overview' || trackingProject ? resetHome : undefined}
-        notificationCount={applicationStats.pending + unreadMessages}
-        onNotifications={() => selectSection(unreadMessages > 0 ? 'messaging' : 'applications')}
+        notificationCount={unreadMessages}
+        onNotifications={() => selectSection('messaging')}
       />
 
       <main className="mx-auto w-full max-w-[1520px] px-4 py-6 sm:px-6 lg:px-10">
@@ -528,10 +506,10 @@ export const ProfDashboardPage = () => {
               </button>
               <button
                 type="button"
-                onClick={() => selectSection('projects')}
+                onClick={openCreateProject}
                 className="inline-flex items-center gap-2 rounded-2xl border border-white/25 bg-white/10 px-4 py-2.5 text-sm font-bold text-white backdrop-blur transition hover:bg-white/20"
               >
-                <Plus className="h-4 w-4" /> Gérer projets
+                <Plus className="h-4 w-4" /> Créer projet
               </button>
             </div>
           </div>
@@ -561,14 +539,9 @@ export const ProfDashboardPage = () => {
                 )}
                 <Icon className="relative z-10 h-4 w-4" />
                 <span className="relative z-10">{label}</span>
-                {id === 'projects' && stats.total > 0 && (
+                {id === 'projects' && projects.length > 0 && (
                   <span className={`relative z-10 rounded-full px-1.5 py-0.5 text-[10px] font-bold ${active ? 'bg-white/20 text-white' : 'bg-slate-100 text-slate-600'}`}>
-                    {stats.total}
-                  </span>
-                )}
-                {id === 'applications' && applicationStats.pending > 0 && (
-                  <span className={`relative z-10 rounded-full px-1.5 py-0.5 text-[10px] font-bold ${active ? 'bg-amber-300 text-slate-950' : 'bg-amber-100 text-amber-800'}`}>
-                    {applicationStats.pending}
+                    {projects.length}
                   </span>
                 )}
                 {id === 'messaging' && unreadMessages > 0 && (
@@ -581,7 +554,7 @@ export const ProfDashboardPage = () => {
           })}
         </nav>
 
-        {!trackingProject && section !== 'teaching' && (
+        {section === 'projects' && !trackingProject && !projectFormOpen && (
           <AcademicFilterBar
             filter={academicFilter}
             onChange={setAcademicFilter}
@@ -600,7 +573,7 @@ export const ProfDashboardPage = () => {
           {section === 'overview' && (
             <motion.div key="overview" initial={reduced ? false : { opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -6 }} transition={transition} className="space-y-6">
               {/* Indicateurs KPI */}
-              <section className="grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-5" aria-label="Indicateurs du professeur">
+              <section className="grid grid-cols-2 gap-3 sm:grid-cols-2 xl:grid-cols-4" aria-label="Indicateurs du professeur">
                 {metrics.map(({ label, value, note, Icon, soft }, i) => (
                   <motion.article
                     key={label}
@@ -786,7 +759,7 @@ export const ProfDashboardPage = () => {
                     <div className="px-6 py-12 text-center">
                       <FolderKanban className="mx-auto h-8 w-8 text-slate-300" />
                       <p className="mt-3 text-sm font-semibold text-slate-700">Aucun projet pour le moment</p>
-                      <button type="button" onClick={() => selectSection('projects')} className="mt-4 rounded-xl bg-emerald-700 px-4 py-2 text-xs font-bold text-white hover:bg-emerald-800">
+                      <button type="button" onClick={openCreateProject} className="mt-4 rounded-xl bg-emerald-700 px-4 py-2 text-xs font-bold text-white hover:bg-emerald-800">
                         Créer mon premier projet
                       </button>
                     </div>
@@ -882,15 +855,17 @@ export const ProfDashboardPage = () => {
                 />
               ) : (
                 <>
-                  <div className="flex flex-wrap items-end justify-between gap-3">
-                    <div>
-                      <h2 className="text-2xl font-bold tracking-tight text-slate-950">Mes projets</h2>
-                      <p className="mt-1 text-sm text-slate-500">Créez, modifiez, publiez et suivez vos sujets et leurs équipes.</p>
+                  {!projectFormOpen && (
+                    <div className="flex flex-wrap items-end justify-between gap-3">
+                      <div>
+                        <h2 className="text-2xl font-bold tracking-tight text-slate-950">Mes projets</h2>
+                        <p className="mt-1 text-sm text-slate-500">Créez, modifiez, publiez et suivez vos sujets et leurs équipes.</p>
+                      </div>
+                      <span className="rounded-full border border-slate-200 bg-white px-3.5 py-1.5 text-xs font-bold text-slate-700 shadow-sm">
+                        {stats.total} projet{stats.total === 1 ? '' : 's'}
+                      </span>
                     </div>
-                    <span className="rounded-full border border-slate-200 bg-white px-3.5 py-1.5 text-xs font-bold text-slate-700 shadow-sm">
-                      {stats.total} projet{stats.total === 1 ? '' : 's'}
-                    </span>
-                  </div>
+                  )}
                   <ProjectsPanel
                     key={`projects-${projectsVersion}`}
                     onProjectsChange={setProjects}
@@ -901,26 +876,13 @@ export const ProfDashboardPage = () => {
                     niveauOptions={academicOptions.allNiveaux}
                     filiereOptions={academicOptions.allFilieres}
                     groupeOptions={academicOptions.allGroupes}
+                    autoOpenCreate={openProjectForm}
+                    onAutoOpenHandled={() => setOpenProjectForm(false)}
+                    onFormOpenChange={setProjectFormOpen}
                   />
                 </>
               )}
             </motion.section>
-          )}
-
-          {section === 'applications' && (
-            <motion.div key="applications" initial={reduced ? false : { opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -6 }} transition={transition}>
-              <ApplicationsPanel
-                projects={visibleProjects}
-                onStatsChange={setApplicationStats}
-                onDecision={async () => {
-                  try {
-                    const response = await api.get('/projects/mine');
-                    setProjects(response.data);
-                    setProjectsVersion((v) => v + 1);
-                  } catch { /* next refresh will report */ }
-                }}
-              />
-            </motion.div>
           )}
 
           {section === 'students' && (
@@ -1022,7 +984,6 @@ export const ProfDashboardPage = () => {
             <motion.div key="messaging" initial={reduced ? false : { opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -6 }} transition={transition}>
               <ProfessorMessaging
                 projects={projects}
-                academicFilter={academicFilter}
                 initialProjectId={messagingTarget.projectId}
                 initialTeamId={messagingTarget.teamId}
                 autoOpenBroadcast={messagingTarget.broadcast}
