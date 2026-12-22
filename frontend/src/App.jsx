@@ -7,7 +7,6 @@ import { AdminDashboardPage } from './pages/AdminDashboardPage';
 import { StudentDashboardPage } from './pages/StudentDashboardPage';
 import { ProfDashboardPage } from './pages/ProfDashboardPage';
 import { ModulePage } from './pages/ModulePage';
-import AssignedProjectPage from './pages/AssignedProjectPage';
 
 // Un seul frontend : la page d'accueil dépend du rôle lu dans le JWT / profil (ADMIN, CAMPUS_ADMIN, PROFESSOR, STUDENT)
 const RoleHome = () => {
@@ -63,7 +62,6 @@ export function App() {
               </ProtectedRoute>
             }
           />
-          <Route path="/assigned-projects/:applicationId" element={<ProtectedRoute allowedRoles={['STUDENT']}><AssignedProjectPage /></ProtectedRoute>} />
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>
       </BrowserRouter>

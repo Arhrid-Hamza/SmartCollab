@@ -1,6 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { motion } from 'motion/react';
-import { useNavigate } from 'react-router-dom';
 import { FileText, GraduationCap, Users } from 'lucide-react';
 import api from '../api/client';
 import { useAuth } from '../context/AuthContext';
@@ -235,19 +234,18 @@ const ProjectDetail = ({ project, hue, skills, onOpenPdf }) => {
 // Onglet « Projet » d'un module : carte projet + groupe, compte à rebours (si même date limite) et tableau des projets du professeur
 export const ModuleProjectsSection = ({ professorId, moduleName, hue = 152, selected = null, onSelect }) => {
   const { user } = useAuth();
-  const navigate = useNavigate();
-  const [approved, setApproved] = useState([]);
   const [state, setState] = useState('loading'); // loading | ready | error
   const [allowed, setAllowed] = useState(false);
   const [projects, setProjects] = useState([]);
   const [skills, setSkills] = useState([]);
   const [pdfError, setPdfError] = useState('');
+  const [teamProject, setTeamProject] = useState(null); // projet (de ce professeur) dans lequel l'étudiant a déjà un groupe
 
   useEffect(() => {
     let alive = true;
     setState('loading');
-    Promise.all([api.get('/users/me/professors'), api.get('/projects/published'), api.get('/skills').catch(() => ({ data: [] })), api.get('/projects/applications/mine')])
-      .then(async ([profs, published, catalog, applications]) => {
+    Promise.all([api.get('/users/me/professors'), api.get('/projects/published'), api.get('/skills').catch(() => ({ data: [] }))])
+      .then(async ([profs, published, catalog]) => {
         if (!alive) return;
         setSkills(Array.isArray(catalog.data) ? catalog.data : []);
         // Condition : le professeur enseigne ce module au niveau ET au groupe de l'étudiant connecté
@@ -257,11 +255,12 @@ export const ModuleProjectsSection = ({ professorId, moduleName, hue = 152, sele
         const ok = Boolean(prof && (!moduleName || prof.modules.includes(moduleName)));
         const all = Array.isArray(published.data) ? published.data : [];
         const mine = ok ? all.filter((p) => same(p.professorId, professorId)) : [];
-        const accepted = (applications.data || []).filter((item) => item.status === 'APPROVED' && same(item.project?.professorId, professorId));
-        setApproved(accepted);
-        const combined = [...new Map([...mine, ...accepted.map((item) => item.project).filter(Boolean)].map((project) => [project.id, project])).values()];
+        // Déjà dans un groupe (lu côté serveur → survit à la déconnexion) : plus de tableau des projets
+        const lists = await Promise.all(mine.map((p) => api.get(`/students/projects/${p.id}/teams`).then((r) => r.data || []).catch(() => [])));
+        if (!alive) return;
+        setTeamProject(mine.find((_, i) => lists[i].some((t) => (t.memberIds || []).includes(user?.id))) || null);
         setAllowed(ok);
-        setProjects(combined);
+        setProjects(mine);
         setState('ready');
       })
       .catch(() => alive && setState('error'));
@@ -308,6 +307,7 @@ export const ModuleProjectsSection = ({ professorId, moduleName, hue = 152, sele
     </motion.section>
   );
 
+  if (state === 'ready' && teamProject) return <ProjectWelcome hue={hue} project={teamProject} />;
   if (state === 'loading') return <div className="space-y-4">{header}<p className="rounded-xl border border-slate-200 bg-white p-6 text-sm text-slate-500">Chargement des projets…</p></div>;
   if (state === 'error') return <div className="space-y-4">{header}<p role="alert" className="rounded-xl bg-red-50 p-3 text-sm text-red-700">Les projets sont momentanément indisponibles.</p></div>;
 
@@ -324,8 +324,6 @@ export const ModuleProjectsSection = ({ professorId, moduleName, hue = 152, sele
 
   // Ouverture d'un projet : on note la visite (la carte du professeur affiche la date de dernière visite)
   const choose = (project) => {
-    const application = approved.find((item) => item.projectId === project.id);
-    if (application) { navigate(`/assigned-projects/${application.id}`); return; }
     if (moduleName) api.post('/students/me/visits', { professorId, module: moduleName }).catch(() => {});
     api.post(`/projects/${project.id}/visit`).catch(() => {});
     onSelect?.(project);
@@ -358,7 +356,6 @@ export const ModuleProjectsSection = ({ professorId, moduleName, hue = 152, sele
             <thead style={{ background: `hsl(${hue} 70% 94%)`, color: `hsl(${hue} 65% 22%)` }}>
               <tr>
                 <th className={th}>Titre du projet</th>
-                <th className={`${th} text-center`}>Statut</th>
                 <th className={`${th} text-center`}>Groupe min.</th>
                 <th className={`${th} text-center`}>Groupe max.</th>
                 <th className={th}>Date de création</th>
@@ -381,11 +378,6 @@ export const ModuleProjectsSection = ({ professorId, moduleName, hue = 152, sele
                     className="cursor-pointer transition-colors hover:bg-slate-50/80 focus-visible:bg-slate-50 focus-visible:outline-none"
                   >
                     <td className="px-4 py-3 font-semibold text-slate-900">{p.title}</td>
-                    <td className="px-4 py-3 text-center">
-                      <span className={`inline-flex items-center rounded-full px-2.5 py-0.5 text-[11px] font-bold ${p.status === 'ASSIGNED' ? 'bg-amber-100 text-amber-800' : p.status === 'COMPLETED' ? 'bg-green-100 text-green-800' : 'bg-emerald-100 text-emerald-800'}`}>
-                        {p.status === 'ASSIGNED' ? 'Attribué' : p.status === 'COMPLETED' ? 'Terminé' : 'Publié'}
-                      </span>
-                    </td>
                     <td className="px-4 py-3 text-center text-slate-700">{p.minTeamSize}</td>
                     <td className="px-4 py-3 text-center text-slate-700">{p.maxTeamSize}</td>
                     <td className="px-4 py-3 text-slate-600">{dateFr(p.createdAt)}</td>

@@ -1,11 +1,10 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { ArrowRight, FolderKanban, GraduationCap } from 'lucide-react';
+import { GraduationCap } from 'lucide-react';
 import api from '../api/client';
-import { Navbar } from '../components/Navbar';
+import { Navbar } from '../components/StudentNavbar';
 import { StudentWelcomeBanner } from '../components/StudentWelcomeBanner';
 import { ProfessorModuleCard, CardBackdrop } from '../components/ProfessorModuleCard';
-import StudentDirectMessages from '../components/StudentDirectMessages';
 import { assignCardHues } from '../utils/cardColors';
 
 const fold = (s) => String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
@@ -13,8 +12,6 @@ const fold = (s) => String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g,
 export const StudentDashboardPage = () => {
   const navigate = useNavigate();
   const [professors, setProfessors] = useState([]);
-  const [assigned, setAssigned] = useState([]);
-  const [assignedError, setAssignedError] = useState(false);
   const [visits, setVisits] = useState({}); // "professorId|module" -> date ISO
   const [state, setState] = useState('loading'); // loading | ready | error
   const [search, setSearch] = useState('');
@@ -37,16 +34,6 @@ export const StudentDashboardPage = () => {
     return () => {
       alive = false;
     };
-  }, []);
-
-  useEffect(() => {
-    let active = true;
-    const loadAssigned = () => api.get('/projects/applications/mine')
-      .then(({ data }) => { if (active) { setAssigned(data.filter((item) => item.status === 'APPROVED')); setAssignedError(false); } })
-      .catch(() => active && setAssignedError(true));
-    loadAssigned();
-    const timer = window.setInterval(loadAssigned, 15000);
-    return () => { active = false; window.clearInterval(timer); };
   }, []);
 
   // Une carte par (professeur, module)
@@ -77,23 +64,6 @@ export const StudentDashboardPage = () => {
 
       <main className="relative z-10 flex-1 max-w-[1360px] mx-auto px-4 sm:px-6 lg:px-8 py-8 w-full">
         <StudentWelcomeBanner />
-        {assignedError && <p role="alert" className="mb-4 rounded-xl bg-amber-50 p-3 text-sm text-amber-900">Les projets attribués sont momentanément indisponibles.</p>}
-        {assigned.length > 0 && <section className="mb-8 space-y-3">
-          <h2 className="flex items-center gap-2 text-xl font-bold text-slate-900"><FolderKanban className="h-5 w-5 text-emerald-700" /> Mes projets attribués</h2>
-          <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">{assigned.map((item) => {
-            const steps = item.project?.milestones || [];
-            const done = steps.filter((step) => item.milestoneProgress?.[step.id] === 'COMPLETED').length;
-            const percent = steps.length ? Math.round(done * 100 / steps.length) : 0;
-            return <button key={item.id} type="button" onClick={() => navigate(`/assigned-projects/${item.id}`)} className="rounded-2xl border border-emerald-200 bg-white p-5 text-left shadow-sm transition hover:-translate-y-0.5 hover:shadow-md">
-              <span className="rounded-full bg-emerald-50 px-2 py-1 text-xs font-semibold text-emerald-800">Attribué</span>
-              <h3 className="mt-3 text-lg font-bold text-slate-900">{item.projectTitle}</h3>
-              <p className="mt-1 text-sm text-slate-500">{item.teamName || 'Projet individuel'}</p>
-              <div className="mt-4 flex justify-between text-xs font-semibold text-slate-600"><span>Étapes</span><span>{done}/{steps.length} · {percent} %</span></div>
-              <div className="mt-2 h-2 overflow-hidden rounded-full bg-slate-100"><div className="h-full rounded-full bg-emerald-500" style={{ width: `${percent}%` }} /></div>
-              <span className="mt-3 flex items-center gap-1 text-sm font-semibold text-emerald-700">Voir le projet <ArrowRight className="h-4 w-4" /></span>
-            </button>;
-          })}</div>
-        </section>}
 
         {state === 'loading' && (
           <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-5" aria-busy="true">
@@ -137,7 +107,6 @@ export const StudentDashboardPage = () => {
           </div>
         )}
       </main>
-      {professors.length > 0 && <StudentDirectMessages professors={professors} />}
     </div>
   );
 };

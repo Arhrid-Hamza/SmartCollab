@@ -8,7 +8,6 @@ import java.util.UUID;
 
 public interface TeamMiniTaskRepository extends JpaRepository<TeamMiniTask, Long> {
     List<TeamMiniTask> findByTeamIdAndUserIdOrderByPositionAsc(UUID teamId, UUID userId);
-    List<TeamMiniTask> findByTeamIdOrderByPositionAsc(UUID teamId);
     void deleteByTeamIdAndUserId(UUID teamId, UUID userId);
     void deleteByTeamId(UUID teamId);
 }
