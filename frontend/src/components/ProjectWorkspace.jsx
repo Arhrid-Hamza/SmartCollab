@@ -8,7 +8,7 @@ import ContextMeter from './ContextMeter';
 import TasksFlow from './TasksFlow';
 import ProjectPins from './ProjectPins';
 import useUnread from '../services/useUnread';
-import useActivity from '../services/useActivity';
+import useActivity, { useUnseenActivity } from '../services/useActivity';
 import ProjectSidePanel from './ProjectSidePanel';
 import WaveBackground from './WaveBackground';
 import { colorFor } from '../utils/memberColors';
@@ -192,6 +192,7 @@ const ProjectWorkspace = ({ project, hue = 152 }) => {
   }, [project.id, teamId]);
 
   const activity = useActivity(project.id, teamId);
+  badges.statistiques = useUnseenActivity(activity, { userId: user?.id, teamId, open: panel === 'statistiques' });
   const percentOf = (id) => (activity && activity.members.find((m) => m.userId === id)?.percent) || 0;
   const items = (members || []).map((m) => ({ label: nameOf(m), tokens: percentOf(m.id), color: colorFor(m.id) }));
 
@@ -296,7 +297,7 @@ const ProjectWorkspace = ({ project, hue = 152 }) => {
                   <article key={item.id} className="rounded-xl border border-white/10 bg-white/[0.045] p-3 text-left">
                     <div className="flex items-center justify-between gap-2">
                       <span className="rounded-full bg-violet-400/15 px-2 py-1 text-[10px] font-bold text-violet-200">
-                        {item.messageType === 'COURSE_NOTE' ? 'Note de cours' : item.messageType === 'TP_NOTE' ? 'TP / Exercice' : item.messageType === 'ANNOUNCEMENT' ? 'Annonce' : 'Message général'}
+                        {item.messageType === 'COURSE_NOTE' ? 'Note de projet' : item.messageType === 'TP_NOTE' ? 'TP / Exercice' : item.messageType === 'ANNOUNCEMENT' ? 'Annonce' : 'Message général'}
                       </span>
                       <time className="shrink-0 text-[10px] text-white/40">{new Date(item.createdAt).toLocaleDateString('fr-FR', { day: '2-digit', month: 'short' })}</time>
                     </div>

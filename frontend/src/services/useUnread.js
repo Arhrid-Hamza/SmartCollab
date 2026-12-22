@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { connectChat, fetchHistory } from './chatService';
+import { connectChat, fetchHistory } from './StudentChatService';
 
 const readSeen = (key) => Number(localStorage.getItem(key)) || 0;
 

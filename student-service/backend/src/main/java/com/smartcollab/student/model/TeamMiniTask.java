@@ -68,6 +68,7 @@ public class TeamMiniTask {
     public UUID getUserId() { return userId; }
     public String getTaskTitle() { return taskTitle; }
     public String getTitle() { return title; }
+    public void setTitle(String title) { this.title = title; }
     public int getPosition() { return position; }
     public String getStatus() { return status == null || status.isBlank() ? STATUS_TODO : status; }
     public void setStatus(String status) { this.status = status; }

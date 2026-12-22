@@ -293,6 +293,44 @@ public class ChatService {
         return message;
     }
 
+    public ChatMessageDto editProfMessage(UUID projectId, UUID teamId, UUID messageId, AuthenticatedUser user,
+                                          String jwt, String content) {
+        ChatMessage message = ownProfMessage(projectId, teamId, messageId, user, jwt);
+        String text = cleanText(content);
+        if (text.isEmpty() && !message.hasAttachment()) throw bad("Le message est vide.");
+        message.edit(text.isEmpty() ? null : text);
+        return publish(messages.save(message));
+    }
+
+    /**
+     * Professeur : le message est effacé de la base. Leader : comme dans le groupe, la ligne reste (vidée)
+     * pour afficher « … a supprimé un message ».
+     */
+    public ChatMessageDto deleteProfMessage(UUID projectId, UUID teamId, UUID messageId, AuthenticatedUser user, String jwt) {
+        ChatMessage message = ownProfMessage(projectId, teamId, messageId, user, jwt);
+        String key = message.getAttachmentKey();
+        message.erase();
+        if ("PROFESSOR".equals(user.role())) messages.delete(message);
+        else message = messages.save(message);
+        // une diffusion partage le même fichier entre plusieurs groupes : on ne l'efface qu'avec son dernier message
+        if (key != null && messages.countByAttachmentKey(key) == 0) {
+            try { Files.deleteIfExists(uploads.resolve(key)); }
+            catch (IOException ignored) { /* plus aucune ligne ne le référence : il n'est plus téléchargeable */ }
+        }
+        return publish(message);
+    }
+
+    private ChatMessage ownProfMessage(UUID projectId, UUID teamId, UUID messageId, AuthenticatedUser user, String jwt) {
+        access.requireWrite(ChatMessage.CHANNEL_PROF_TEAM, projectId, teamId, user, jwt);
+        ChatMessage message = messages.findByIdAndTeamIdAndChannel(messageId, teamId, ChatMessage.CHANNEL_PROF_TEAM)
+                .filter(row -> row.getDeletedAt() == null && row.getProjectId().equals(projectId))
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Message introuvable."));
+        if (!message.getSenderId().equals(user.userId())) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Vous ne pouvez modifier que vos propres messages.");
+        }
+        return message;
+    }
+
     /** Résumé des conversations PROF_TEAM des projets du professeur (dernier message + nombre de messages). */
     public List<ConversationSummaryDto> summariesForProfessor(AuthenticatedUser professor, String jwt, List<UUID> projectIds) {
         if (professor == null || !"PROFESSOR".equals(professor.role())) {

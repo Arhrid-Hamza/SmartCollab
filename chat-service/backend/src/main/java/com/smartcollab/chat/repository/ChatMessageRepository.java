@@ -32,4 +32,6 @@ public interface ChatMessageRepository extends JpaRepository<ChatMessage, UUID> 
     Optional<ChatMessage> findByIdAndTeamIdAndChannel(UUID id, UUID teamId, String channel);
 
     long countByTeamIdAndChannel(UUID teamId, String channel);
+
+    long countByAttachmentKey(String attachmentKey);
 }

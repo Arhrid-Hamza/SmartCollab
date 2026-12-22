@@ -117,6 +117,22 @@ public class ChatRestController {
                 body == null ? null : body.title());
     }
 
+    /** Modifier / supprimer un de MES messages de la discussion Prof↔Équipe (professeur ou leader). */
+    @PutMapping("/projects/{projectId}/teams/{teamId}/prof/messages/{messageId}")
+    @PreAuthorize("hasAnyRole('STUDENT', 'PROFESSOR')")
+    public ChatMessageDto editProfMessage(@PathVariable UUID projectId, @PathVariable UUID teamId, @PathVariable UUID messageId,
+                                          @RequestBody SendMessageRequest body,
+                                          @AuthenticationPrincipal AuthenticatedUser me, Authentication auth) {
+        return chat.editProfMessage(projectId, teamId, messageId, me, jwt(auth), body == null ? null : body.content());
+    }
+
+    @DeleteMapping("/projects/{projectId}/teams/{teamId}/prof/messages/{messageId}")
+    @PreAuthorize("hasAnyRole('STUDENT', 'PROFESSOR')")
+    public ChatMessageDto deleteProfMessage(@PathVariable UUID projectId, @PathVariable UUID teamId, @PathVariable UUID messageId,
+                                            @AuthenticationPrincipal AuthenticatedUser me, Authentication auth) {
+        return chat.deleteProfMessage(projectId, teamId, messageId, me, jwt(auth));
+    }
+
     @PostMapping(value = "/projects/{projectId}/teams/{teamId}/prof/attachments", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
     @PreAuthorize("hasAnyRole('STUDENT', 'PROFESSOR')")
     public ChatMessageDto sendProfFile(@PathVariable UUID projectId, @PathVariable UUID teamId,

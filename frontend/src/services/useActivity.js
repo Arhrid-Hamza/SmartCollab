@@ -30,3 +30,21 @@ export default function useActivity(projectId, teamId) {
 
   return data;
 }
+
+/**
+ * Nombre de nouveautés des AUTRES membres pas encore vues dans Statistiques.
+ * open : Statistiques est à l'écran, tout est donc vu (la date est gardée dans le navigateur).
+ */
+export function useUnseenActivity(activity, { userId, teamId, open }) {
+  const key = `smartcollab:seen:${userId}:${teamId}:activity`;
+  const times = activity ? activity.events.filter((e) => e.userId !== userId && e.at).map((e) => Date.parse(e.at)) : [];
+  const latest = Math.max(0, ...times);
+
+  useEffect(() => {
+    if (open && latest > (Number(localStorage.getItem(key)) || 0)) localStorage.setItem(key, String(latest));
+  }, [open, latest, key]);
+
+  if (open) return 0;
+  const seen = Number(localStorage.getItem(key)) || 0;
+  return times.filter((t) => t > seen).length;
+}

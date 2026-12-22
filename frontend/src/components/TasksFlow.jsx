@@ -4,6 +4,7 @@ import { ArrowLeft, ArrowRight, Check, Plus, X } from 'lucide-react';
 import api from '../api/client';
 import { confirmAction, showToast } from '../lib/alerts';
 import BranchedMenu from './BranchedMenu';
+import MiniTaskManager from './MiniTaskManager';
 
 /**
  * Contenu de la carte « Liste des tâches » (étudiant).
@@ -350,7 +351,7 @@ const Count = ({ done, total }) => (
   </span>
 );
 
-const TaskList = ({ tasks, busyId, onStatus }) => {
+const TaskList = ({ tasks, busyId, onStatus, openIndex, onEdit }) => {
   const items = tasks.map((t, i) => {
     const minis = t.miniTasks || [];
     const item = { value: `task-${i}`, label: t.title };
@@ -369,6 +370,7 @@ const TaskList = ({ tasks, busyId, onStatus }) => {
         { value: `self-${i}`, label: t.title, trailing: <StatusSwitch mini={self} busy={busyId === self.id} onChange={onStatus} /> },
       ];
     }
+    item.children = [...item.children, { value: `edit-${i}`, label: '✎ Modifier les mini-tâches' }];
     return item;
   });
   return (
@@ -381,7 +383,8 @@ const TaskList = ({ tasks, busyId, onStatus }) => {
     >
       <BranchedMenu
         items={items}
-        defaultOpen={[0]}
+        defaultOpen={[openIndex]}
+        onSelect={(value) => String(value).startsWith('edit-') && onEdit(Number(String(value).slice(5)))}
         exclusive
         width="100%"
         rowHeight={38}
@@ -411,6 +414,8 @@ const TasksFlow = ({ projectId, teamId }) => {
   const [saved, setSaved] = useState(false);
   const [saveError, setSaveError] = useState('');
   const [busyId, setBusyId] = useState(null);
+  const [managing, setManaging] = useState(null); // numéro de la tâche en cours de modification
+  const [openIndex, setOpenIndex] = useState(0); // tâche dépliée au retour dans la liste
 
   const load = useCallback(async () => {
     if (!teamId) {
@@ -483,6 +488,14 @@ const TasksFlow = ({ projectId, teamId }) => {
     }
   };
 
+  // Ajout / modification / suppression : le serveur renvoie mes tâches à jour
+  const miniRequest = async (method, path, body) => {
+    const url = `/students/projects/${projectId}/teams/${teamId}/tasks/me/mini-tasks${path}`;
+    const { data } = await api.request({ method, url, data: body });
+    setTasks(data.tasks);
+    window.dispatchEvent(new Event('smartcollab:mini-status')); // avancement et Statistiques se mettent à jour
+  };
+
   const next = () => {
     if (index < tasks.length - 1) setIndex(index + 1);
     else finish();
@@ -515,12 +528,18 @@ const TasksFlow = ({ projectId, teamId }) => {
     );
   } else if (phase === 'saving') {
     body = <Saving done={saved} />;
+  } else if (managing !== null && tasks[managing]) {
+    body = <MiniTaskManager task={tasks[managing]} errorText={errorText} onRequest={miniRequest} onClose={() => setManaging(null)} />;
   } else {
-    body = <TaskList tasks={tasks} busyId={busyId} onStatus={changeStatus} />;
+    const edit = (i) => {
+      setOpenIndex(i);
+      setManaging(i);
+    };
+    body = <TaskList tasks={tasks} busyId={busyId} onStatus={changeStatus} openIndex={openIndex} onEdit={edit} />;
   }
 
   // une clé par écran : l'ancien s'efface en s'envolant, le nouveau arrive ; passer d'une tâche à l'autre rejoue aussi l'animation
-  const key = phase === 'edit' ? `edit-${index}` : phase;
+  const key = phase === 'edit' ? `edit-${index}` : phase === 'list' && managing !== null ? `manage-${managing}` : phase;
   return (
     <AnimatePresence mode="wait" initial={false}>
       <motion.div key={key} {...screen}>

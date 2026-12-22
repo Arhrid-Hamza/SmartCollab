@@ -2,7 +2,8 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
 import { BookOpen, Download, FileText, FlaskConical, GraduationCap, Megaphone, MessagesSquare, Paperclip, Send, X } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
-import { connectChat, downloadAttachment, fetchHistory, sendAttachment } from '../services/chatService';
+import { connectChat, deleteProfMessage, downloadAttachment, editProfMessage, fetchHistory, sendAttachment } from '../services/chatService';
+import MessageMenu from './MessageMenu';
 import { colorFor } from '../utils/memberColors';
 
 const MAX_BYTES = 20 * 1024 * 1024; // 20 Mo
@@ -11,13 +12,13 @@ const EXTENSIONS = ['pdf', 'doc', 'docx', 'ppt', 'pptx'];
 
 const TYPE_META = {
   MESSAGE: { label: 'Message', badge: null, Icon: null },
-  COURSE_NOTE: { label: 'Note de cours', badge: 'bg-sky-400/20 text-sky-200 border-sky-400/35', Icon: BookOpen },
+  COURSE_NOTE: { label: 'Note de projet', badge: 'bg-sky-400/20 text-sky-200 border-sky-400/35', Icon: BookOpen },
   TP_NOTE: { label: 'TP', badge: 'bg-amber-400/20 text-amber-200 border-amber-400/35', Icon: FlaskConical },
   ANNOUNCEMENT: { label: 'Annonce', badge: 'bg-emerald-400/20 text-emerald-200 border-emerald-400/35', Icon: Megaphone },
 };
 
 const QUICK_TEMPLATES = [
-  { type: 'COURSE_NOTE', title: 'Support de cours', label: 'Cours', text: 'Bonjour, vous trouverez ci-joint la note / le support du cours. Bonne lecture !' },
+  { type: 'COURSE_NOTE', title: 'Support de projet', label: 'Projet', text: 'Bonjour, vous trouverez ci-joint la note / le support du projet. Bonne lecture !' },
   { type: 'TP_NOTE', title: 'Consigne TP', label: 'TP', text: 'Bonjour, voici la fiche du TP. Merci de préparer les livrables pour la prochaine séance.' },
   { type: 'ANNOUNCEMENT', title: 'Rappel échéance', label: 'Rappel', text: 'Bonjour à tous, petit rappel concernant la date limite de livraison du projet.' },
 ];
@@ -69,6 +70,7 @@ const GroupMessage = ({
   const [file, setFile] = useState(null);
   const [error, setError] = useState('');
   const [sending, setSending] = useState(false);
+  const [editing, setEditing] = useState(null); // { id, text } du message en cours de modification
   const [messages, setMessages] = useState([]);
   const [online, setOnline] = useState(false);
   const fileRef = useRef(null);
@@ -124,7 +126,8 @@ const GroupMessage = ({
   const addMessages = useCallback((incoming) => {
     setMessages((cur) => {
       const byId = new Map(cur.map((m) => [m.id, m]));
-      incoming.forEach((m) => byId.set(m.id, m));
+      // un message du professeur supprimé disparaît ; celui d'un étudiant laisse « … a supprimé un message »
+      incoming.forEach((m) => (m.deleted && m.senderRole === 'PROFESSOR' ? byId.delete(m.id) : byId.set(m.id, m)));
       return [...byId.values()].sort((a, b) => new Date(a.createdAt) - new Date(b.createdAt));
     });
   }, []);
@@ -150,7 +153,7 @@ const GroupMessage = ({
         if (!alive) return;
         removeTyper(m.senderId);
         addMessages([m]);
-        onMessageReceived?.(m, false);
+        if (!m.deleted) onMessageReceived?.(m, false);
       },
       onTyping: (event) => alive && handleTyping(event),
       onError: (msg) => alive && setError(msg),
@@ -182,6 +185,24 @@ const GroupMessage = ({
   }, [messages.length, Object.keys(typers).length]);
 
   const download = (attachment) => downloadAttachment(attachment).catch(() => setError("Le fichier n'a pas pu être téléchargé."));
+
+  // Modification / suppression de mes messages (la réponse remplace ou retire le message de même id)
+  const change = async (request, fallback) => {
+    setError('');
+    try {
+      addMessages([await request]);
+      return true;
+    } catch (err) {
+      setError(err?.response?.data?.message || fallback);
+      return false;
+    }
+  };
+  const remove = (m) => change(deleteProfMessage(projectId, teamId, m.id), "Le message n'a pas pu être supprimé.");
+  const saveEdit = async (event) => {
+    event.preventDefault();
+    const { id, text: value } = editing;
+    if (await change(editProfMessage(projectId, teamId, id, value.trim()), "Le message n'a pas pu être modifié.")) setEditing(null);
+  };
 
   const pickFile = async (event) => {
     const chosen = event.target.files?.[0];
@@ -274,7 +295,13 @@ const GroupMessage = ({
                       initial={{ opacity: 0, y: 12, scale: 0.97 }}
                       animate={{ opacity: 1, y: 0, scale: 1 }}
                       transition={{ duration: 0.25 }}
-                      className={`max-w-[85%] rounded-2xl px-4 py-2.5 ${mine ? 'self-end rounded-br-md' : 'self-start rounded-bl-md'}`}
+                      className={`flex max-w-[85%] items-start gap-1 ${mine ? 'self-end' : 'self-start'}`}
+                    >
+                      {mine && isProfChannel && !m.deleted && (
+                        <MessageMenu onEdit={() => setEditing({ id: m.id, text: m.content || '' })} onDelete={() => remove(m)} />
+                      )}
+                    <div
+                      className={`min-w-0 rounded-2xl px-4 py-2.5 ${mine ? 'rounded-br-md' : 'rounded-bl-md'}`}
                       style={
                         mine
                           ? { background: 'rgba(47,212,160,0.16)', border: '1px solid rgba(47,212,160,0.32)' }
@@ -301,7 +328,32 @@ const GroupMessage = ({
                         )}
                       </div>
                       {m.title && <p className="m-0 mb-1 text-xs font-bold text-white">{m.title}</p>}
-                      {m.content && <p className="m-0 whitespace-pre-wrap break-words text-sm leading-relaxed text-white/95">{m.content}</p>}
+                      {m.deleted && (
+                        <p className="m-0 text-sm italic text-white/55">{mine ? 'Vous avez supprimé un message' : `${senderName} a supprimé un message`}</p>
+                      )}
+                      {editing?.id === m.id ? (
+                        <form onSubmit={saveEdit} className="flex flex-col gap-2">
+                          <input
+                            autoFocus
+                            value={editing.text}
+                            maxLength={2000}
+                            aria-label="Modifier le message"
+                            onChange={(e) => setEditing({ id: m.id, text: e.target.value })}
+                            onKeyDown={(e) => {
+                              if (e.key !== 'Escape') return;
+                              e.stopPropagation();
+                              setEditing(null);
+                            }}
+                            className="w-72 max-w-full rounded-lg border border-white/25 bg-black/20 px-3 py-1.5 text-sm text-white outline-none focus:border-white/60"
+                          />
+                          <span className="flex justify-end gap-3 text-xs font-bold">
+                            <button type="button" onClick={() => setEditing(null)} className="text-white/60 hover:text-white">Annuler</button>
+                            <button type="submit" disabled={!editing.text.trim() && !m.attachment} className="text-emerald-300 disabled:opacity-40">Enregistrer</button>
+                          </span>
+                        </form>
+                      ) : (
+                        m.content && <p className="m-0 whitespace-pre-wrap break-words text-sm leading-relaxed text-white/95">{m.content}</p>
+                      )}
                       {m.attachment && (
                         <button
                           type="button"
@@ -314,7 +366,8 @@ const GroupMessage = ({
                           <Download className="h-3.5 w-3.5 flex-shrink-0 text-emerald-300" />
                         </button>
                       )}
-                      <p className="m-0 mt-1 text-right text-[10px] text-white/40">{timeLabel(created)}</p>
+                      <p className="m-0 mt-1 text-right text-[10px] text-white/40">{m.edited && !m.deleted && 'modifié · '}{timeLabel(created)}</p>
+                    </div>
                     </motion.li>
                   </React.Fragment>
                 );

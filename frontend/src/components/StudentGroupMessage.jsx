@@ -94,7 +94,8 @@ const GroupMessage = ({ projectId, teamId, channel = 'group', canWrite = true, a
     const visible = (incoming || []).filter((message) => channel !== 'prof' || !message.broadcast);
     setMessages((cur) => {
       const byId = new Map(cur.map((m) => [m.id, m]));
-      visible.forEach((m) => byId.set(m.id, m));
+      // un message du professeur supprimé disparaît (il est effacé de la base)
+      visible.forEach((m) => (m.deleted && m.senderRole === 'PROFESSOR' ? byId.delete(m.id) : byId.set(m.id, m)));
       return [...byId.values()].sort((a, b) => new Date(a.createdAt) - new Date(b.createdAt));
     });
   }, [channel]);

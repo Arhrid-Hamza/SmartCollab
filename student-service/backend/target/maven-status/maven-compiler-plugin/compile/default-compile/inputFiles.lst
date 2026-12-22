@@ -6,7 +6,9 @@ C:\Users\user\SmartCollab\student-service\backend\src\main\java\com\smartcollab\
 C:\Users\user\SmartCollab\student-service\backend\src\main\java\com\smartcollab\student\controller\SkillController.java
 C:\Users\user\SmartCollab\student-service\backend\src\main\java\com\smartcollab\student\controller\StudentSkillController.java
 C:\Users\user\SmartCollab\student-service\backend\src\main\java\com\smartcollab\student\dto\GithubLinkDto.java
+C:\Users\user\SmartCollab\student-service\backend\src\main\java\com\smartcollab\student\dto\MilestoneProgressRequest.java
 C:\Users\user\SmartCollab\student-service\backend\src\main\java\com\smartcollab\student\dto\MiniStatusRequest.java
+C:\Users\user\SmartCollab\student-service\backend\src\main\java\com\smartcollab\student\dto\MiniTaskEditRequest.java
 C:\Users\user\SmartCollab\student-service\backend\src\main\java\com\smartcollab\student\dto\MiniTasksRequest.java
 C:\Users\user\SmartCollab\student-service\backend\src\main\java\com\smartcollab\student\dto\ModuleVisitDto.java
 C:\Users\user\SmartCollab\student-service\backend\src\main\java\com\smartcollab\student\dto\ModuleVisitRequest.java

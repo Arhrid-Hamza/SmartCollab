@@ -27,6 +27,9 @@ public class EncryptionMigration implements ApplicationRunner {
             jdbc.execute("ALTER TABLE chat_messages MODIFY content TEXT");
         }
         jdbc.update("UPDATE chat_messages SET channel = 'TEAM' WHERE channel IS NULL OR channel = ''");
+        // anciens noms des canaux : sans cela, les messages écrits avant ne s'affichent plus
+        jdbc.update("UPDATE chat_messages SET channel = 'TEAM' WHERE channel = 'GROUP'");
+        jdbc.update("UPDATE chat_messages SET channel = 'PROF_TEAM' WHERE channel = 'PROF'");
         jdbc.update("UPDATE chat_messages SET message_type = 'MESSAGE' WHERE message_type IS NULL OR message_type = ''");
         jdbc.update("UPDATE chat_messages SET sender_role = 'STUDENT' WHERE sender_role IS NULL OR sender_role = ''");
         jdbc.queryForList("SELECT id, content FROM chat_messages WHERE content IS NOT NULL AND content NOT LIKE ?",

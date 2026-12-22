@@ -391,6 +391,12 @@ public class ProjectTeamService {
         for (TeamMiniTask old : miniTasks.findByTeamIdAndUserIdOrderByPositionAsc(teamId, me)) {
             oldMinis.put(old.getTaskTitle() + "||" + old.getTitle().toLowerCase(Locale.ROOT), old);
         }
+        for (TeamMiniTask old : oldMinis.values()) {
+            boolean stillThere = clean.getOrDefault(old.getTaskTitle(), List.of()).stream().anyMatch(t -> t.equalsIgnoreCase(old.getTitle()));
+            if (old.getStatus().equals(TeamMiniTask.STATUS_DONE) && !stillThere) {
+                throw new ResponseStatusException(HttpStatus.CONFLICT, "Une mini-tâche terminée ne peut pas être supprimée.");
+            }
+        }
         miniTasks.deleteByTeamIdAndUserId(teamId, me);
         miniTasks.flush();
         List<TeamMiniTask> rows = new ArrayList<>();
@@ -410,6 +416,74 @@ public class ProjectTeamService {
         miniTasks.saveAll(rows);
         teamTasks.saveAll(mine);
         return buildMine(teamId, me, mine);
+    }
+
+    /** Ajoute une mini-tâche à l'une de mes tâches. */
+    @Transactional
+    public MyTasksDto addMiniTask(UUID projectId, UUID teamId, UUID me, String taskTitle, String requested) {
+        requireMemberTeam(projectId, teamId, me);
+        List<TeamTask> mine = teamTasks.findByTeamIdAndUserIdOrderByPositionAsc(teamId, me);
+        TeamTask task = mine.stream().filter(t -> t.getTitle().equals(taskTitle)).findFirst()
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Tâche introuvable."));
+        List<TeamMiniTask> minis = minisOf(teamId, me, task.getTitle());
+        if (minis.isEmpty() && task.getStatus().equals(TeamMiniTask.STATUS_DONE)) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Cette tâche est terminée : elle ne peut plus être modifiée.");
+        }
+        if (minis.size() >= 4) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "4 mini-tâches maximum par tâche.");
+        }
+        String title = miniTitle(requested, minis, null);
+        int position = minis.stream().mapToInt(TeamMiniTask::getPosition).max().orElse(-1) + 1;
+        miniTasks.save(new TeamMiniTask(teamId, me, task.getTitle(), title, position));
+        // la tâche se suit maintenant par ses mini-tâches : son propre statut repart de zéro
+        if (minis.isEmpty()) task.changeStatus(TeamMiniTask.STATUS_TODO);
+        task.setMiniDone(true);
+        teamTasks.save(task);
+        return buildMine(teamId, me, mine);
+    }
+
+    /** Renomme une de mes mini-tâches (pas si elle est finie) ; son statut ne change pas. */
+    @Transactional
+    public MyTasksDto renameMiniTask(UUID projectId, UUID teamId, UUID me, Long miniId, String requested) {
+        TeamMiniTask mini = editableMini(projectId, teamId, me, miniId);
+        mini.setTitle(miniTitle(requested, minisOf(teamId, me, mini.getTaskTitle()), miniId));
+        miniTasks.save(mini);
+        return buildMine(teamId, me, teamTasks.findByTeamIdAndUserIdOrderByPositionAsc(teamId, me));
+    }
+
+    /** Supprime de la base une de mes mini-tâches « Pas encore » ou « En cours ». */
+    @Transactional
+    public MyTasksDto deleteMiniTask(UUID projectId, UUID teamId, UUID me, Long miniId) {
+        miniTasks.delete(editableMini(projectId, teamId, me, miniId));
+        miniTasks.flush();
+        return buildMine(teamId, me, teamTasks.findByTeamIdAndUserIdOrderByPositionAsc(teamId, me));
+    }
+
+    private TeamMiniTask editableMini(UUID projectId, UUID teamId, UUID me, Long miniId) {
+        requireMemberTeam(projectId, teamId, me);
+        TeamMiniTask mini = miniTasks.findById(miniId)
+                .filter(m -> m.getTeamId().equals(teamId) && m.getUserId().equals(me))
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Mini-tâche introuvable."));
+        if (mini.getStatus().equals(TeamMiniTask.STATUS_DONE)) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Cette mini-tâche est terminée : elle ne peut plus être modifiée.");
+        }
+        return mini;
+    }
+
+    private List<TeamMiniTask> minisOf(UUID teamId, UUID me, String taskTitle) {
+        return miniTasks.findByTeamIdAndUserIdOrderByPositionAsc(teamId, me).stream()
+                .filter(m -> m.getTaskTitle().equals(taskTitle)).toList();
+    }
+
+    private static String miniTitle(String raw, List<TeamMiniTask> siblings, Long self) {
+        String title = raw == null ? "" : raw.trim().replaceAll("\\s+", " ");
+        if (title.isEmpty() || title.length() > 100) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Une mini-tâche doit contenir 1 à 100 caractères.");
+        }
+        if (siblings.stream().anyMatch(m -> !m.getId().equals(self) && m.getTitle().equalsIgnoreCase(title))) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Cette mini-tâche existe déjà.");
+        }
+        return title;
     }
 
     /**

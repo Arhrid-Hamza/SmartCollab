@@ -34,6 +34,12 @@ export const fetchHistory = async (projectId, teamId, channel = 'TEAM', limit = 
 export const sendTextMessage = async (projectId, teamId, content, { channel = 'TEAM', messageType = 'MESSAGE', title = '' } = {}) =>
   (await api.post(`${restPath(projectId, teamId, channel)}/messages`, { content, messageType, title: title || undefined })).data;
 
+/** Modifier / supprimer un de mes messages de la discussion Prof ↔ Équipe. */
+export const editProfMessage = async (projectId, teamId, id, content) =>
+  (await api.put(`${restPath(projectId, teamId, 'PROF_TEAM')}/messages/${id}`, { content })).data;
+export const deleteProfMessage = async (projectId, teamId, id) =>
+  (await api.delete(`${restPath(projectId, teamId, 'PROF_TEAM')}/messages/${id}`)).data;
+
 /** Envoi d'un fichier PDF / Word / PowerPoint (le serveur le diffuse ensuite à tout le canal). */
 export const sendAttachment = async (projectId, teamId, file, text, { channel = 'TEAM', messageType = 'MESSAGE', title = '' } = {}) => {
   const form = new FormData();

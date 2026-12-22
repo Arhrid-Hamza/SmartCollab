@@ -30,7 +30,7 @@ const writeSeenMap = (userId, map) => {
 };
 
 const MESSAGE_TYPES = [
-  { id: 'COURSE_NOTE', label: 'Note de cours', Icon: BookOpen, chip: 'bg-sky-50 text-sky-800 border-sky-200', active: 'bg-sky-600 text-white border-sky-600' },
+  { id: 'COURSE_NOTE', label: 'Note de projet', Icon: BookOpen, chip: 'bg-sky-50 text-sky-800 border-sky-200', active: 'bg-sky-600 text-white border-sky-600' },
   { id: 'TP_NOTE', label: 'TP / Exercice', Icon: FlaskConical, chip: 'bg-amber-50 text-amber-800 border-amber-200', active: 'bg-amber-500 text-white border-amber-500' },
   { id: 'ANNOUNCEMENT', label: 'Annonce', Icon: Megaphone, chip: 'bg-emerald-50 text-emerald-800 border-emerald-200', active: 'bg-emerald-700 text-white border-emerald-700' },
   { id: 'MESSAGE', label: 'Message', Icon: MessageSquare, chip: 'bg-slate-100 text-slate-700 border-slate-200', active: 'bg-slate-800 text-white border-slate-800' },

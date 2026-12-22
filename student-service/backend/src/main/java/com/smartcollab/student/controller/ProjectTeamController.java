@@ -8,6 +8,7 @@ import com.smartcollab.student.dto.MyTasksDto;
 import com.smartcollab.student.dto.ProjectActivityDto;
 import com.smartcollab.student.dto.ProjectTeamDto;
 import com.smartcollab.student.dto.TaskStatusRequest;
+import com.smartcollab.student.dto.MiniTaskEditRequest;
 import com.smartcollab.student.dto.ProjectTeamRequest;
 import com.smartcollab.student.dto.TeamSetupRequest;
 import com.smartcollab.student.dto.TeamTaskDto;
@@ -125,6 +126,28 @@ public class ProjectTeamController {
                                             @AuthenticationPrincipal AuthenticatedUser me,
                                             @RequestBody MiniStatusRequest body) {
         return service.updateMiniStatus(projectId, teamId, me.userId(), miniId, body == null ? null : body.status());
+    }
+
+    /** Ajouter / renommer / supprimer une de mes mini-tâches. */
+    @PostMapping("/{teamId}/tasks/me/mini-tasks")
+    @PreAuthorize("hasRole('STUDENT')")
+    public MyTasksDto addMiniTask(@PathVariable UUID projectId, @PathVariable UUID teamId,
+                                  @AuthenticationPrincipal AuthenticatedUser me, @RequestBody MiniTaskEditRequest body) {
+        return service.addMiniTask(projectId, teamId, me.userId(), body.task(), body.title());
+    }
+
+    @PutMapping("/{teamId}/tasks/me/mini-tasks/{miniId}")
+    @PreAuthorize("hasRole('STUDENT')")
+    public MyTasksDto renameMiniTask(@PathVariable UUID projectId, @PathVariable UUID teamId, @PathVariable Long miniId,
+                                     @AuthenticationPrincipal AuthenticatedUser me, @RequestBody MiniTaskEditRequest body) {
+        return service.renameMiniTask(projectId, teamId, me.userId(), miniId, body.title());
+    }
+
+    @DeleteMapping("/{teamId}/tasks/me/mini-tasks/{miniId}")
+    @PreAuthorize("hasRole('STUDENT')")
+    public MyTasksDto deleteMiniTask(@PathVariable UUID projectId, @PathVariable UUID teamId, @PathVariable Long miniId,
+                                     @AuthenticationPrincipal AuthenticatedUser me) {
+        return service.deleteMiniTask(projectId, teamId, me.userId(), miniId);
     }
 
     /** Statut d'une de mes tâches sans mini-tâche. */
