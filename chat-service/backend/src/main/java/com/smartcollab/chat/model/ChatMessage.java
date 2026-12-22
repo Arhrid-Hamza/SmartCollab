@@ -4,8 +4,6 @@ import com.smartcollab.chat.crypto.EncryptedTextConverter;
 import jakarta.persistence.Column;
 import jakarta.persistence.Convert;
 import jakarta.persistence.Entity;
-import jakarta.persistence.EnumType;
-import jakarta.persistence.Enumerated;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
@@ -18,17 +16,29 @@ import java.time.OffsetDateTime;
 import java.util.UUID;
 
 /**
- * Un message de la discussion d'un groupe de projet (table chat_messages de chat_db).
- * Les identifiants viennent des autres services (aucune clé étrangère entre bases) ; le prénom et le nom de l'auteur
- * sont copiés pour que l'historique reste lisible même si le compte change.
- * Une pièce jointe (PDF / Word) est stockée sur disque : on ne garde ici que ses métadonnées et le nom du fichier stocké.
+ * Un message de discussion (table chat_messages de chat_db).
+ * channel :
+ *  - TEAM      : discussion privée entre les étudiants membres de l'équipe.
+ *  - PROF_TEAM : discussion dédiée entre le professeur propriétaire du projet et les membres de cette équipe uniquement.
+ * messageType : MESSAGE, COURSE_NOTE, TP_NOTE, ANNOUNCEMENT.
  */
 @Entity
 @Table(name = "chat_messages", indexes = {
         @Index(name = "idx_chat_team_created", columnList = "team_id, created_at"),
+        @Index(name = "idx_chat_team_channel_created", columnList = "team_id, channel, created_at"),
+        @Index(name = "idx_chat_project_channel_created", columnList = "project_id, channel, created_at"),
         @Index(name = "idx_chat_sender", columnList = "sender_id")
 })
 public class ChatMessage {
+
+    public static final String CHANNEL_TEAM = "TEAM";
+    public static final String CHANNEL_PROF_TEAM = "PROF_TEAM";
+    public static final String CHANNEL_DIRECT = "DIRECT";
+
+    public static final String TYPE_MESSAGE = "MESSAGE";
+    public static final String TYPE_COURSE_NOTE = "COURSE_NOTE";
+    public static final String TYPE_TP_NOTE = "TP_NOTE";
+    public static final String TYPE_ANNOUNCEMENT = "ANNOUNCEMENT";
 
     @Id
     @GeneratedValue(strategy = GenerationType.UUID)
@@ -44,24 +54,21 @@ public class ChatMessage {
     @Column(name = "team_id", nullable = false, length = 36)
     private UUID teamId;
 
-    /** Les messages d'avant l'ajout de cette colonne sont ceux du groupe (valeur par défaut). */
-    @Enumerated(EnumType.STRING)
-    @Column(name = "channel", nullable = false, columnDefinition = "varchar(10) not null default 'GROUP'")
-    private ChatChannel channel = ChatChannel.GROUP;
+    @Column(name = "channel", nullable = false, length = 20, columnDefinition = "varchar(20) not null default 'TEAM'")
+    private String channel = CHANNEL_TEAM;
 
-    @Column(name = "sender_role", length = 20)
-    private String senderRole;
+    @Column(name = "message_type", nullable = false, length = 24, columnDefinition = "varchar(24) not null default 'MESSAGE'")
+    private String messageType = TYPE_MESSAGE;
 
-    @Column(name = "edited_at")
-    private OffsetDateTime editedAt;
-
-    /** Message supprimé par son auteur : la ligne reste (texte et fichier effacés) pour que tout le monde voie la suppression. */
-    @Column(name = "deleted_at")
-    private OffsetDateTime deletedAt;
+    @Column(name = "title", length = 160)
+    private String title;
 
     @JdbcTypeCode(SqlTypes.VARCHAR)
     @Column(name = "sender_id", nullable = false, length = 36)
     private UUID senderId;
+
+    @Column(name = "sender_role", nullable = false, length = 20, columnDefinition = "varchar(20) not null default 'STUDENT'")
+    private String senderRole = "STUDENT";
 
     @Column(name = "sender_first_name", length = 100)
     private String senderFirstName;
@@ -92,10 +99,15 @@ public class ChatMessage {
     public ChatMessage() {
     }
 
-    public ChatMessage(UUID projectId, UUID teamId, UUID senderId, String senderFirstName, String senderLastName, String content) {
+    public ChatMessage(UUID projectId, UUID teamId, String channel, String messageType, String title,
+                       UUID senderId, String senderRole, String senderFirstName, String senderLastName, String content) {
         this.projectId = projectId;
         this.teamId = teamId;
+        this.channel = channel == null || channel.isBlank() ? CHANNEL_TEAM : channel;
+        this.messageType = messageType == null || messageType.isBlank() ? TYPE_MESSAGE : messageType;
+        this.title = title;
         this.senderId = senderId;
+        this.senderRole = senderRole == null || senderRole.isBlank() ? "STUDENT" : senderRole;
         this.senderFirstName = senderFirstName;
         this.senderLastName = senderLastName;
         this.content = content;
@@ -109,31 +121,6 @@ public class ChatMessage {
         this.attachmentKey = key;
     }
 
-    public void postedIn(ChatChannel channel, String senderRole) {
-        this.channel = channel;
-        this.senderRole = senderRole;
-    }
-
-    public ChatChannel getChannel() { return channel; }
-    public String getSenderRole() { return senderRole; }
-
-    public void edit(String content) {
-        this.content = content;
-        this.editedAt = OffsetDateTime.now();
-    }
-
-    public void erase() {
-        this.content = null;
-        this.attachmentName = null;
-        this.attachmentType = null;
-        this.attachmentSize = null;
-        this.attachmentKey = null;
-        this.deletedAt = OffsetDateTime.now();
-    }
-
-    public OffsetDateTime getEditedAt() { return editedAt; }
-    public OffsetDateTime getDeletedAt() { return deletedAt; }
-
     public boolean hasAttachment() {
         return attachmentKey != null;
     }
@@ -141,7 +128,11 @@ public class ChatMessage {
     public UUID getId() { return id; }
     public UUID getProjectId() { return projectId; }
     public UUID getTeamId() { return teamId; }
+    public String getChannel() { return channel == null || channel.isBlank() ? CHANNEL_TEAM : channel; }
+    public String getMessageType() { return messageType == null || messageType.isBlank() ? TYPE_MESSAGE : messageType; }
+    public String getTitle() { return title; }
     public UUID getSenderId() { return senderId; }
+    public String getSenderRole() { return senderRole == null || senderRole.isBlank() ? "STUDENT" : senderRole; }
     public String getSenderFirstName() { return senderFirstName; }
     public String getSenderLastName() { return senderLastName; }
     public String getContent() { return content; }

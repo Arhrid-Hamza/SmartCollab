@@ -91,6 +91,18 @@ public class UserController {
                 .toList();
     }
 
+    /** Students taught by the connected professor (same campus + matching niveau/groupe). */
+    @GetMapping("/me/students")
+    @PreAuthorize("hasRole('PROFESSOR')")
+    public List<CampusStudentDto> myStudents(@AuthenticationPrincipal User professor) {
+        User refreshed = userRepository.findById(professor.getId()).orElse(professor);
+        return studentProfessorService.studentsForProfessor(refreshed).stream()
+                .map(student -> new CampusStudentDto(student.getId(), student.getFirstName(), student.getLastName(),
+                        student.getEmail(), student.getStudentIdentifier(), student.getFiliere(), student.getNiveau(),
+                        student.getGroupe(), student.getAvatarUrl()))
+                .toList();
+    }
+
     /** Students visible to a professor are restricted to the professor's campus. */
     @GetMapping("/students/campus")
     @PreAuthorize("hasRole('PROFESSOR')")

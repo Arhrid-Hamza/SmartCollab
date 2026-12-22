@@ -3,6 +3,7 @@ import { useLocation, useNavigate, useParams, useSearchParams } from 'react-rout
 import { BookOpen, Download, FileText, FlaskConical, FolderKanban } from 'lucide-react';
 import { Navbar } from '../components/Navbar';
 import { ModuleProjectsSection } from '../components/ModuleProjectsSection';
+import StudentDirectMessages from '../components/StudentDirectMessages';
 import { assignCardHues } from '../utils/cardColors';
 import api from '../api/client';
 
@@ -20,13 +21,21 @@ export const ModulePage = () => {
   const [section, setSection] = useState('cours');
   const [openedProject, setOpenedProject] = useState(null); // projet ouvert (vue titre + dossier)
   const [materials, setMaterials] = useState([]);
+  const [professors, setProfessors] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   useEffect(() => {
     let alive = true;
     setLoading(true); setError('');
-    api.get('/modules', { params: { professorId, moduleName } })
-      .then(({ data }) => alive && setMaterials(data))
+    Promise.all([
+      api.get('/modules', { params: { professorId, moduleName } }),
+      api.get('/users/me/professors').catch(() => ({ data: [] })),
+    ])
+      .then(([{ data }, profRes]) => {
+        if (!alive) return;
+        setMaterials(data);
+        setProfessors(profRes.data || []);
+      })
       .catch(() => alive && setError('Les ressources de ce module sont momentanément indisponibles.'))
       .finally(() => alive && setLoading(false));
     return () => { alive = false; };
@@ -69,6 +78,7 @@ export const ModulePage = () => {
       {isProject && <ModuleProjectsSection professorId={professorId} moduleName={moduleName} hue={hue} selected={openedProject} onSelect={setOpenedProject} />}
       {inProject ? null : loading ? (isProject ? null : <p className="rounded-xl border border-slate-200 bg-white p-6 text-sm text-slate-500">Chargement des ressources…</p>) : visible.length ? <div className="space-y-3">{visible.map((item) => <article key={item.id} className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm"><h2 className="font-bold text-slate-900">{item.title}</h2>{item.description && <p className="mt-2 whitespace-pre-line text-sm leading-6 text-slate-600">{item.description}</p>}{item.pdfName && <button type="button" onClick={() => openPdf(item)} className="mt-4 inline-flex items-center gap-2 rounded-xl border border-emerald-200 bg-emerald-50 px-3 py-2 text-sm font-semibold text-emerald-800 hover:bg-emerald-100"><FileText className="h-4 w-4" />{item.pdfName}<Download className="h-4 w-4" /></button>}</article>)}</div> : isProject ? null : <p className="rounded-2xl border border-dashed border-slate-300 bg-white p-8 text-center text-sm text-slate-500">Aucune ressource publiée dans la section « {current.label} » pour le moment.</p>}
     </main>
+    {!inProject && professors.length > 0 && <StudentDirectMessages professors={professors} initialProfessorId={professorId} />}
   </div>;
 };
 

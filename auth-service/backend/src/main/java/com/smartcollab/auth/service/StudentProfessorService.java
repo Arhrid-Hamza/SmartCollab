@@ -48,6 +48,35 @@ public class StudentProfessorService {
         return result;
     }
 
+    /** Tous les étudiants enseignés par ce professeur (même campus + même niveau/groupe selon enseignements). */
+    public List<User> studentsForProfessor(User prof) {
+        if (prof == null) return List.of();
+        boolean hasAssignments = prof.getEnseignements() != null && !prof.getEnseignements().isEmpty();
+        boolean hasLegacyGroups = prof.getGroupes() != null && !prof.getGroupes().isEmpty();
+        List<User> result = new ArrayList<>();
+        for (User student : userRepository.findByRole(Role.STUDENT)) {
+            if (!campusMatches(prof.getCampus(), student.getCampus())) {
+                continue;
+            }
+            if (!hasAssignments && !hasLegacyGroups) {
+                result.add(student);
+                continue;
+            }
+            if (hasAssignments) {
+                boolean matched = prof.getEnseignements().stream().anyMatch(a ->
+                        same(a.niveau(), student.getNiveau())
+                                && (a.groupes() == null || a.groupes().isEmpty()
+                                || a.groupes().stream().anyMatch(g -> same(g, student.getGroupe()))));
+                if (matched) result.add(student);
+            } else if (prof.getGroupes().stream().anyMatch(g -> same(g, student.getGroupe()))) {
+                result.add(student);
+            }
+        }
+        result.sort(Comparator.comparing((User u) -> nullToEmpty(u.getLastName()).toLowerCase())
+                .thenComparing(u -> nullToEmpty(u.getFirstName()).toLowerCase()));
+        return result;
+    }
+
     private Set<String> modulesFor(User prof, User student) {
         Set<String> modules = new LinkedHashSet<>();
         List<ProfessorAssignment> assignments = prof.getEnseignements();

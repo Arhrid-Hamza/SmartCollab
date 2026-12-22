@@ -14,5 +14,8 @@ public record ProjectRequest(
         LocalDateTime submissionDeadline,
         List<RequirementRequest> requirements,
         List<MilestoneRequest> milestones,
-        List<String> tasks
+        List<String> tasks,
+        String targetNiveau,
+        String targetFiliere,
+        String targetGroupe
 ) {}

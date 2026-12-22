@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { FolderKanban, Plus, Pencil, Trash2, X, Code2, Search, ListFilter, RotateCcw, UploadCloud, ListChecks, Activity, ListTodo, Check } from 'lucide-react';
+import { ArrowLeft, FolderKanban, Plus, Pencil, Trash2, X, Code2, Search, ListFilter, RotateCcw, UploadCloud, ListChecks, Activity, ListTodo, Check, GraduationCap } from 'lucide-react';
 import { ProjectTeamsList } from './ProjectTeamsList';
+import { ALL_FILIERES, ALL_GROUPES, ALL_NIVEAUX, hasActiveAcademicFilter, norm, projectAcademicTags, projectMatchesAcademic, uniqueSorted } from '../utils/academicFilter';
 import api from '../api/client';
 import { confirmAction, showToast } from '../lib/alerts';
 import { safeErrorMessage } from '../lib/safeErrorMessage';
@@ -19,7 +20,11 @@ const currentYear = () => {
   const y = new Date().getFullYear();
   return `${y}-${y + 1}`;
 };
-const EMPTY = { title: '', description: '', status: 'DRAFT', minTeamSize: 1, maxTeamSize: 3, academicYear: currentYear(), submissionDeadline: '' };
+const EMPTY = {
+  title: '', description: '', status: 'DRAFT', minTeamSize: 1, maxTeamSize: 3,
+  academicYear: currentYear(), submissionDeadline: '',
+  targetNiveau: '', targetFiliere: '', targetGroupe: '',
+};
 const EMPTY_REQUIREMENT = { skillId: '' };
 // Tâches prêtes à cocher ; le professeur peut aussi saisir ses propres tâches (1 ou plusieurs)
 const TASK_PRESETS = ['Frontend', 'Backend', 'DevOps', 'Architecture', 'Base de données', 'Tests', 'UI/UX', 'Sécurité'];
@@ -29,7 +34,20 @@ const sameTask = (a, b) => a.trim().toLowerCase() === b.trim().toLowerCase();
 const errorText = (err) => safeErrorMessage(err, 'Impossible de communiquer avec le service professeur. Réessayez dans quelques instants.');
 
 // Projets du professeur connecté (prof-service, base prof_db, via la gateway)
-export const ProjectsPanel = ({ onProjectsChange, onTrack, compact = false }) => {
+export const ProjectsPanel = ({
+  onProjectsChange,
+  onTrack,
+  compact = false,
+  academicFilter = null,
+  teamsByProject = {},
+  studentsById = {},
+  niveauOptions = [],
+  filiereOptions = [],
+  groupeOptions = [],
+  autoOpenCreate = false,
+  onAutoOpenHandled,
+  onFormOpenChange,
+}) => {
   const [projects, setProjects] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
@@ -60,12 +78,28 @@ export const ProjectsPanel = ({ onProjectsChange, onTrack, compact = false }) =>
     load();
   }, []);
 
+  useEffect(() => {
+    onFormOpenChange?.(Boolean(form));
+    if (form) {
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
+  }, [form, onFormOpenChange]);
+
+  useEffect(() => () => onFormOpenChange?.(false), [onFormOpenChange]);
+
   const openNew = () => {
     setError('');
     setDescriptionPdf(null);
     setTaskDraft('');
     setForm({ ...EMPTY, requirements: [{ ...EMPTY_REQUIREMENT }], milestones: [], tasks: [] });
   };
+
+  useEffect(() => {
+    if (autoOpenCreate) {
+      openNew();
+      onAutoOpenHandled?.();
+    }
+  }, [autoOpenCreate, onAutoOpenHandled]);
   const openEdit = (p) => {
     setError('');
     setDescriptionPdf(null);
@@ -78,6 +112,9 @@ export const ProjectsPanel = ({ onProjectsChange, onTrack, compact = false }) =>
       minTeamSize: p.minTeamSize,
       maxTeamSize: p.maxTeamSize,
       academicYear: p.academicYear || '',
+      targetNiveau: p.targetNiveau || '',
+      targetFiliere: p.targetFiliere || '',
+      targetGroupe: p.targetGroupe || '',
       descriptionPdfName: p.descriptionPdfName || '',
       submissionDeadline: p.submissionDeadline ? p.submissionDeadline.slice(0, 16) : '',
       requirements: (p.requirements || []).map((requirement) => ({ skillId: requirement.skillId || '' })),
@@ -123,6 +160,9 @@ export const ProjectsPanel = ({ onProjectsChange, onTrack, compact = false }) =>
       minTeamSize: Number(form.minTeamSize),
       maxTeamSize: Number(form.maxTeamSize),
       academicYear: form.academicYear,
+      targetNiveau: form.targetNiveau || null,
+      targetFiliere: form.targetFiliere || null,
+      targetGroupe: form.targetGroupe || null,
       submissionDeadline: form.submissionDeadline || null,
       requirements,
       milestones: (form.milestones || []).map((milestone) => ({ id: milestone.id, title: milestone.title })),
@@ -178,44 +218,53 @@ export const ProjectsPanel = ({ onProjectsChange, onTrack, compact = false }) =>
   };
 
   const inputCls = 'w-full rounded-lg border border-slate-300 px-3 py-2 text-sm outline-none focus:border-emerald-500 focus:ring-2 focus:ring-emerald-100';
+  const allNiveaux = useMemo(() => uniqueSorted([...ALL_NIVEAUX, ...niveauOptions, form?.targetNiveau]), [niveauOptions, form?.targetNiveau]);
+  const allFilieres = useMemo(() => uniqueSorted([...ALL_FILIERES, ...filiereOptions, form?.targetFiliere]), [filiereOptions, form?.targetFiliere]);
+  const allGroupes = useMemo(() => uniqueSorted([...ALL_GROUPES, ...groupeOptions, form?.targetGroupe]), [groupeOptions, form?.targetGroupe]);
   const categories = [...new Set(skills.map((skill) => skill.category).filter(Boolean))];
   const filteredProjects = useMemo(() => projects.filter((project) => {
     const term = search.trim().toLowerCase();
-    const matchesSearch = !term || [project.title, project.description, project.academicYear].some((value) => value?.toLowerCase().includes(term));
+    const matchesSearch = !term || [project.title, project.description, project.academicYear, project.targetNiveau, project.targetFiliere, project.targetGroupe].some((value) => value?.toLowerCase().includes(term));
     const matchesStatus = statusFilter === 'ALL' || project.status === statusFilter;
     const matchesCategory = categoryFilter === 'ALL' || project.requirements?.some((requirement) => skills.find((skill) => skill.id === requirement.skillId)?.category === categoryFilter);
-    return matchesSearch && matchesStatus && matchesCategory;
-  }), [projects, search, statusFilter, categoryFilter, skills]);
+    const matchesAcademic = !hasActiveAcademicFilter(academicFilter)
+      || projectMatchesAcademic(project, teamsByProject[project.id] || [], academicFilter, studentsById);
+    return matchesSearch && matchesStatus && matchesCategory && matchesAcademic;
+  }), [projects, search, statusFilter, categoryFilter, skills, academicFilter, teamsByProject, studentsById]);
 
-  return (
-    <div className={`bg-white rounded-2xl border border-slate-200/80 p-6 shadow-sm space-y-4 ${compact ? '' : 'md:col-span-2'}`}>
-      <div className="flex items-center justify-between">
-        <h3 className="text-base font-bold text-slate-900 flex items-center gap-2">
-          <FolderKanban className="w-5 h-5 text-emerald-600" />
-          Mes projets
-        </h3>
-        {!form && (
-          <button
-            type="button"
-            onClick={openNew}
-            className="inline-flex items-center gap-1.5 px-4 py-1.5 rounded-full bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold transition-colors"
-          >
-            <Plus className="w-3.5 h-3.5" />
-            Nouveau projet
-          </button>
-        )}
-      </div>
+  if (form) {
+    return (
+      <section className="mx-auto w-full max-w-4xl space-y-4">
+        <button
+          type="button"
+          onClick={() => setForm(null)}
+          className="inline-flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-4 py-2 text-sm font-semibold text-slate-700 shadow-sm transition hover:border-emerald-300 hover:bg-emerald-50"
+        >
+          <ArrowLeft className="h-4 w-4" /> Retour aux projets
+        </button>
 
-      {error && <p className="text-sm text-red-600 bg-red-50 border border-red-100 rounded-lg px-3 py-2">{error}</p>}
-
-      {form && (
-        <form onSubmit={submit} className="space-y-3 p-4 rounded-xl bg-slate-50 border border-slate-200">
-          <div className="flex items-center justify-between">
-            <span className="text-sm font-semibold text-slate-800">{form.id ? 'Modifier le projet' : 'Nouveau projet'}</span>
-            <button type="button" onClick={() => setForm(null)} aria-label="Fermer" className="p-1 rounded-md hover:bg-slate-200">
-              <X className="w-4 h-4 text-slate-600" />
+        <div className="overflow-hidden rounded-3xl border border-slate-200/90 bg-white shadow-sm">
+          <div className="flex items-center justify-between gap-3 border-b border-slate-100 bg-gradient-to-r from-[#063a26] via-[#0c5d3e] to-[#0f766e] px-6 py-5 text-white">
+            <div>
+              <p className="text-[11px] font-bold uppercase tracking-[0.16em] text-emerald-200">
+                {form.id ? 'Modification du projet' : 'Création de projet'}
+              </p>
+              <h2 className="mt-1 text-xl font-bold tracking-tight sm:text-2xl">
+                {form.id ? (form.title || 'Modifier le projet') : 'Nouveau projet'}
+              </h2>
+            </div>
+            <button
+              type="button"
+              onClick={() => setForm(null)}
+              aria-label="Fermer"
+              className="rounded-xl bg-white/10 p-2 text-white/80 transition hover:bg-white/20 hover:text-white"
+            >
+              <X className="h-5 w-5" />
             </button>
           </div>
+
+          <form id="project-create-form" onSubmit={submit} className="space-y-4 p-5 sm:p-7">
+            {error && <p role="alert" className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">{error}</p>}
 
           <label className="block text-xs font-medium text-slate-600">
             Titre
@@ -322,21 +371,73 @@ export const ProjectsPanel = ({ onProjectsChange, onTrack, compact = false }) =>
             </label>
           </div>
 
+          <div className="space-y-3 rounded-xl border border-teal-100 bg-teal-50/50 p-4">
+            <div>
+              <span className="flex items-center gap-2 text-sm font-semibold text-slate-800"><GraduationCap className="h-4 w-4 text-teal-700" />Public cible (optionnel)</span>
+              <span className="mt-1 block text-xs text-slate-500">Permet de filtrer instantanément vos projets par année, filière et groupe (ex. 5ème année / DSIO / 5DSIO G2).</span>
+            </div>
+            <div className="grid gap-3 sm:grid-cols-3">
+              <label className="block text-xs font-medium text-slate-600">
+                Année / Niveau
+                <select className={inputCls} value={form.targetNiveau} onChange={set('targetNiveau')}>
+                  <option value="">Toutes les années</option>
+                  {allNiveaux.map((v) => <option key={norm(v)} value={v}>{v}</option>)}
+                </select>
+              </label>
+              <label className="block text-xs font-medium text-slate-600">
+                Filière
+                <select className={inputCls} value={form.targetFiliere} onChange={set('targetFiliere')}>
+                  <option value="">Toutes les filières</option>
+                  {allFilieres.map((v) => <option key={norm(v)} value={v}>{v}</option>)}
+                </select>
+              </label>
+              <label className="block text-xs font-medium text-slate-600">
+                Groupe
+                <select className={inputCls} value={form.targetGroupe} onChange={set('targetGroupe')}>
+                  <option value="">Tous les groupes</option>
+                  {allGroupes.map((v) => <option key={norm(v)} value={v}>{v}</option>)}
+                </select>
+              </label>
+            </div>
+          </div>
+
           <label className="block text-xs font-medium text-slate-600 sm:max-w-xs">
             Date limite de soumission
             <input className={inputCls} type="datetime-local" value={form.submissionDeadline} onChange={set('submissionDeadline')} />
           </label>
 
-          <div className="flex gap-2 justify-end">
-            <button type="button" onClick={() => setForm(null)} className="px-4 py-1.5 rounded-full border border-slate-300 text-xs font-semibold text-slate-700 hover:bg-white">
+          <div className="flex gap-2 justify-end border-t border-slate-100 pt-4">
+            <button type="button" onClick={() => setForm(null)} className="px-5 py-2.5 rounded-xl border border-slate-300 text-sm font-semibold text-slate-700 hover:bg-slate-50">
               Annuler
             </button>
-            <button type="submit" disabled={saving} className="px-4 py-1.5 rounded-full bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 text-white text-xs font-semibold">
-              {saving ? 'Enregistrement…' : 'Enregistrer'}
+            <button type="submit" disabled={saving} className="px-6 py-2.5 rounded-xl bg-emerald-700 hover:bg-emerald-800 disabled:opacity-50 text-white text-sm font-bold shadow-sm">
+              {saving ? 'Enregistrement…' : (form.id ? 'Enregistrer les modifications' : 'Créer le projet')}
             </button>
           </div>
         </form>
-      )}
+        </div>
+      </section>
+    );
+  }
+
+  return (
+    <div className={`bg-white rounded-2xl border border-slate-200/80 p-6 shadow-sm space-y-4 ${compact ? '' : 'md:col-span-2'}`}>
+      <div className="flex items-center justify-between">
+        <h3 className="text-base font-bold text-slate-900 flex items-center gap-2">
+          <FolderKanban className="w-5 h-5 text-emerald-600" />
+          Mes projets
+        </h3>
+        <button
+          type="button"
+          onClick={openNew}
+          className="inline-flex items-center gap-1.5 px-4 py-1.5 rounded-full bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold transition-colors"
+        >
+          <Plus className="w-3.5 h-3.5" />
+          Nouveau projet
+        </button>
+      </div>
+
+      {error && <p className="text-sm text-red-600 bg-red-50 border border-red-100 rounded-lg px-3 py-2">{error}</p>}
 
       {loading ? (
         <p className="text-sm text-slate-500">Chargement…</p>
@@ -365,6 +466,21 @@ export const ProjectsPanel = ({ onProjectsChange, onTrack, compact = false }) =>
                 <span className={`text-[11px] font-semibold px-2.5 py-0.5 rounded-full border ${STATUS_STYLE[p.status]}`}>{STATUS_LABEL[p.status]}</span>
               </div>
               {p.description && <p className="text-xs text-slate-600 whitespace-pre-line line-clamp-3">{p.description}</p>}
+              {(() => {
+                const tags = projectAcademicTags(p, teamsByProject[p.id] || [], studentsById);
+                const items = [
+                  ...tags.niveaux.map((v) => ({ v, cls: 'bg-sky-50 text-sky-800 border-sky-200' })),
+                  ...tags.filieres.map((v) => ({ v, cls: 'bg-teal-50 text-teal-800 border-teal-200' })),
+                  ...tags.groupes.map((v) => ({ v, cls: 'bg-indigo-50 text-indigo-800 border-indigo-200' })),
+                ];
+                return items.length > 0 ? (
+                  <div className="flex flex-wrap gap-1.5">
+                    {items.map(({ v, cls }) => (
+                      <span key={`${cls}-${v}`} className={`rounded-full border px-2.5 py-0.5 text-[10px] font-bold ${cls}`}>{v}</span>
+                    ))}
+                  </div>
+                ) : null;
+              })()}
               {p.descriptionPdfName && <p className="text-xs font-medium text-emerald-800">PDF joint : {p.descriptionPdfName}</p>}
               {p.requirements?.length > 0 && <div className="flex flex-wrap gap-1.5">{p.requirements.map((requirement) => { const skill = skills.find((candidate) => candidate.id === requirement.skillId); return <span key={requirement.skillId} className="rounded-full border border-emerald-100 bg-emerald-50 px-2.5 py-1 text-[10px] font-semibold text-emerald-800">{skill?.name || 'Compétence'}</span>; })}</div>}
               {p.tasks?.length > 0 && <div className="flex flex-wrap items-center gap-1.5"><span className="text-[10px] font-semibold uppercase tracking-wide text-slate-400">Tâches</span>{p.tasks.map((task) => <span key={task} className="rounded-full border border-amber-200 bg-amber-50 px-2.5 py-1 text-[10px] font-semibold text-amber-900">{task}</span>)}</div>}

@@ -2,10 +2,12 @@ package com.smartcollab.prof.service;
 
 import com.smartcollab.prof.dto.ProjectDto;
 import com.smartcollab.prof.dto.ProjectRequest;
+import com.smartcollab.prof.model.ApplicationStatus;
 import com.smartcollab.prof.model.Project;
 import com.smartcollab.prof.model.ProjectStatus;
 import com.smartcollab.prof.model.ProjectRequirement;
 import com.smartcollab.prof.model.ProjectMilestone;
+import com.smartcollab.prof.repository.ProjectApplicationRepository;
 import com.smartcollab.prof.repository.ProjectRepository;
 import com.smartcollab.prof.repository.ProjectVisitRepository;
 import org.springframework.http.HttpStatus;
@@ -25,10 +27,12 @@ public class ProjectService {
 
     private final ProjectRepository projects;
     private final ProjectVisitRepository visits;
+    private final ProjectApplicationRepository applications;
 
-    public ProjectService(ProjectRepository projects, ProjectVisitRepository visits) {
+    public ProjectService(ProjectRepository projects, ProjectVisitRepository visits, ProjectApplicationRepository applications) {
         this.projects = projects;
         this.visits = visits;
+        this.applications = applications;
     }
 
     @Transactional(readOnly = true)
@@ -38,7 +42,31 @@ public class ProjectService {
 
     @Transactional(readOnly = true)
     public List<ProjectDto> published() {
-        return projects.findByStatusOrderByCreatedAtDesc(ProjectStatus.PUBLISHED).stream().map(this::toDto).toList();
+        return projects.findByStatusInOrderByCreatedAtDesc(
+                List.of(ProjectStatus.PUBLISHED, ProjectStatus.ASSIGNED, ProjectStatus.COMPLETED))
+                .stream().map(this::toDto).toList();
+    }
+
+    /** Passe automatiquement le projet à ASSIGNED dès qu'un groupe est créé dessus. */
+    public ProjectDto markAssigned(UUID id) {
+        Project p = projects.findById(id)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Projet introuvable."));
+        if (p.getStatus() == ProjectStatus.PUBLISHED) {
+            p.setStatus(ProjectStatus.ASSIGNED);
+            p = projects.save(p);
+        }
+        return toDto(p);
+    }
+
+    /** Repasse le projet à PUBLISHED s'il était ASSIGNED et qu'il n'a plus aucune équipe ni candidature approuvée. */
+    public ProjectDto markPublishedIfIdle(UUID professorId, UUID id) {
+        Project p = owned(professorId, id);
+        if (p.getStatus() == ProjectStatus.ASSIGNED
+                && applications.countByProjectIdAndStatus(id, ApplicationStatus.APPROVED) == 0) {
+            p.setStatus(ProjectStatus.PUBLISHED);
+            p = projects.save(p);
+        }
+        return toDto(p);
     }
 
     public ProjectDto create(UUID professorId, ProjectRequest r, MultipartFile pdf) {
@@ -75,7 +103,10 @@ public class ProjectService {
     @Transactional(readOnly = true)
     public Project descriptionPdf(UUID requesterId, boolean professor, UUID id) {
         Project project = projects.findById(id).orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Projet introuvable."));
-        if (professor ? !requesterId.equals(project.getProfessorId()) : project.getStatus() != ProjectStatus.PUBLISHED)
+        boolean studentAllowed = project.getStatus() == ProjectStatus.PUBLISHED
+                || project.getStatus() == ProjectStatus.ASSIGNED
+                || project.getStatus() == ProjectStatus.COMPLETED;
+        if (professor ? !requesterId.equals(project.getProfessorId()) : !studentAllowed)
             throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Document introuvable.");
         return project;
     }
@@ -133,6 +164,9 @@ public class ProjectService {
         p.setMinTeamSize(r.minTeamSize());
         p.setMaxTeamSize(r.maxTeamSize());
         p.setAcademicYear(year);
+        p.setTargetNiveau(cleanOptional(r.targetNiveau(), 80));
+        p.setTargetFiliere(cleanOptional(r.targetFiliere(), 120));
+        p.setTargetGroupe(cleanOptional(r.targetGroupe(), 80));
         p.setSubmissionDeadline(r.submissionDeadline());
         if (r.requirements() != null) {
             if (r.requirements().isEmpty()) throw bad("Ajoutez au moins une compétence requise au projet.");
@@ -199,6 +233,13 @@ public class ProjectService {
         return new ResponseStatusException(HttpStatus.BAD_REQUEST, message);
     }
 
+    private static String cleanOptional(String value, int maxLen) {
+        if (value == null) return null;
+        String trimmed = value.trim().replaceAll("\\s+", " ");
+        if (trimmed.isEmpty()) return null;
+        return trimmed.length() > maxLen ? trimmed.substring(0, maxLen) : trimmed;
+    }
+
     private ProjectDto toDto(Project p) {
         return new ProjectDto(p.getId(), p.getTitle(), p.getDescription(), p.getProfessorId(), p.getStatus(),
                 p.getMinTeamSize(), p.getMaxTeamSize(), p.getAcademicYear(), p.getSubmissionDeadline(),
@@ -207,6 +248,7 @@ public class ProjectService {
                 .toList(), p.getMilestones().stream()
                 .sorted(java.util.Comparator.comparingInt(ProjectMilestone::getPosition))
                 .map(m -> new com.smartcollab.prof.dto.MilestoneDto(m.getId(), m.getTitle(), m.getPosition()))
-                .toList(), p.getDescriptionPdfName(), List.copyOf(p.getTasks()));
+                .toList(), p.getDescriptionPdfName(), List.copyOf(p.getTasks()),
+                p.getTargetNiveau(), p.getTargetFiliere(), p.getTargetGroupe());
     }
 }

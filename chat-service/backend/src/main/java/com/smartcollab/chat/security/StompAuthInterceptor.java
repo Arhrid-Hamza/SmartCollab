@@ -1,6 +1,6 @@
 package com.smartcollab.chat.security;
 
-import com.smartcollab.chat.model.ChatChannel;
+import com.smartcollab.chat.model.ChatMessage;
 import com.smartcollab.chat.service.TeamAccessService;
 import org.springframework.messaging.Message;
 import org.springframework.messaging.MessageChannel;
@@ -16,12 +16,17 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 /**
- * Sécurité du canal STOMP (la poignée de main WebSocket est publique, tout se joue ici) :
- *  - CONNECT   : JWT obligatoire (en-tête « Authorization: Bearer … »), rôle étudiant ou professeur ;
- *  - /prof     : discussion avec le professeur (mêmes destinations suivies de /prof) ;
- *  - SUBSCRIBE : seulement /topic/projects/{p}/teams/{t} d'un groupe dont on est membre, et /user/queue/errors ;
- *  - SEND      : seulement vers /app/projects/{p}/teams/{t}/send (l'appartenance est revérifiée avant d'enregistrer).
- * Toute infraction renvoie une trame ERROR et ferme la connexion.
+ * Sécurité du canal STOMP :
+ *  - CONNECT   : JWT obligatoire, rôle STUDENT ou PROFESSOR ;
+ *  - SUBSCRIBE :
+ *      /topic/projects/{p}/teams/{t}           -> canal TEAM (étudiants membres uniquement)
+ *      /topic/projects/{p}/teams/{t}/typing    -> canal TEAM (étudiants membres uniquement)
+ *      /topic/projects/{p}/teams/{t}/prof      -> canal PROF_TEAM (prof propriétaire + membres de l'équipe)
+ *      /topic/projects/{p}/teams/{t}/prof/typing -> canal PROF_TEAM (prof propriétaire + membres de l'équipe)
+ *      /user/queue/errors
+ *  - SEND      :
+ *      /app/projects/{p}/teams/{t}/{send|typing}
+ *      /app/projects/{p}/teams/{t}/prof/{send|typing}
  */
 @Component
 public class StompAuthInterceptor implements ChannelInterceptor {
@@ -29,6 +34,8 @@ public class StompAuthInterceptor implements ChannelInterceptor {
     private static final String UUID_RE = "([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})";
     private static final Pattern TOPIC = Pattern.compile("^/topic/projects/" + UUID_RE + "/teams/" + UUID_RE + "(/prof)?(?:/typing)?$");
     private static final Pattern SEND = Pattern.compile("^/app/projects/" + UUID_RE + "/teams/" + UUID_RE + "(?:/prof)?/(?:send|typing)$");
+    private static final Pattern DIRECT_TOPIC = Pattern.compile("^/topic/direct/" + UUID_RE + "/" + UUID_RE + "(?:/typing)?$");
+    private static final Pattern DIRECT_SEND = Pattern.compile("^/app/direct/" + UUID_RE + "/" + UUID_RE + "/(?:send|typing)$");
 
     private final JwtService jwtService;
     private final TeamAccessService access;
@@ -66,7 +73,7 @@ public class StompAuthInterceptor implements ChannelInterceptor {
         } catch (Exception e) {
             throw new MessagingException("Jeton invalide ou expiré.");
         }
-        if (user.userId() == null || !("STUDENT".equals(user.role()) || "PROFESSOR".equals(user.role()))) {
+        if (user.userId() == null || (!"STUDENT".equals(user.role()) && !"PROFESSOR".equals(user.role()))) {
             throw new MessagingException("Accès réservé aux étudiants et aux professeurs.");
         }
         accessor.setUser(new StompPrincipal(user, jwt));
@@ -76,14 +83,23 @@ public class StompAuthInterceptor implements ChannelInterceptor {
         StompPrincipal principal = activePrincipal(accessor);
         String destination = accessor.getDestination();
         if ("/user/queue/errors".equals(destination)) return;
+        Matcher dm = destination == null ? null : DIRECT_TOPIC.matcher(destination);
+        if (dm != null && dm.matches()) {
+            UUID professorId = UUID.fromString(dm.group(1));
+            UUID studentId = UUID.fromString(dm.group(2));
+            if (!access.canAccess(ChatMessage.CHANNEL_DIRECT, professorId, studentId, principal.user(), principal.jwt())) {
+                throw new MessagingException("Vous n'avez pas accès à cette conversation directe.");
+            }
+            return;
+        }
         Matcher m = destination == null ? null : TOPIC.matcher(destination);
         if (m == null || !m.matches()) {
             throw new MessagingException("Abonnement refusé.");
         }
         UUID projectId = UUID.fromString(m.group(1));
         UUID teamId = UUID.fromString(m.group(2));
-        ChatChannel chatChannel = m.group(3) == null ? ChatChannel.GROUP : ChatChannel.PROF;
-        if (!access.canRead(chatChannel, projectId, teamId, principal.user(), principal.jwt())) {
+        String channel = m.group(3) != null ? ChatMessage.CHANNEL_PROF_TEAM : ChatMessage.CHANNEL_TEAM;
+        if (!access.canAccess(channel, projectId, teamId, principal.user(), principal.jwt())) {
             throw new MessagingException("Vous n'avez pas accès à cette discussion.");
         }
     }
@@ -91,7 +107,7 @@ public class StompAuthInterceptor implements ChannelInterceptor {
     private void authorizeSend(StompHeaderAccessor accessor) {
         activePrincipal(accessor);
         String destination = accessor.getDestination();
-        if (destination == null || !SEND.matcher(destination).matches()) {
+        if (destination == null || (!SEND.matcher(destination).matches() && !DIRECT_SEND.matcher(destination).matches())) {
             throw new MessagingException("Destination refusée.");
         }
     }

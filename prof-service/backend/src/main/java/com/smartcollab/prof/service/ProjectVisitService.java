@@ -31,11 +31,20 @@ public class ProjectVisitService {
         var project = projects.findById(projectId).orElseThrow(() -> missing());
         boolean assignedMember = applications.findByProjectIdOrderBySubmittedAtAsc(projectId).stream()
                 .anyMatch(application -> application.getStatus() == ApplicationStatus.APPROVED && application.getMemberIds().contains(studentId));
-        if (project.getStatus() != ProjectStatus.PUBLISHED && !assignedMember) throw missing();
+        boolean accessibleStatus = project.getStatus() == ProjectStatus.PUBLISHED
+                || project.getStatus() == ProjectStatus.ASSIGNED
+                || project.getStatus() == ProjectStatus.COMPLETED;
+        if (!accessibleStatus && !assignedMember) throw missing();
         ProjectVisit visit = visits.findByProjectIdAndStudentId(projectId, studentId)
                 .orElseGet(() -> { ProjectVisit created = new ProjectVisit(); created.setProjectId(projectId); created.setStudentId(studentId); return created; });
         visit.touch();
         return toDto(visits.save(visit));
+    }
+
+    @Transactional(readOnly = true)
+    public java.util.List<ProjectVisitDto> forProject(UUID professorId, UUID projectId) {
+        projects.findByIdAndProfessorId(projectId, professorId).orElseThrow(() -> missing());
+        return visits.findByProjectId(projectId).stream().map(this::toDto).toList();
     }
 
     private ProjectVisitDto toDto(ProjectVisit visit) {

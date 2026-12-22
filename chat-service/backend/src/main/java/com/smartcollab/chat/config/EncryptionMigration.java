@@ -7,7 +7,7 @@ import org.springframework.boot.ApplicationRunner;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Component;
 
-/** Au démarrage : agrandit la colonne content et chiffre les anciens messages restés en clair. */
+/** Au démarrage : met à jour le schéma legacy et chiffre les anciens messages restés en clair. */
 @Component
 public class EncryptionMigration implements ApplicationRunner {
 
@@ -24,9 +24,11 @@ public class EncryptionMigration implements ApplicationRunner {
         String type = jdbc.queryForObject("SELECT DATA_TYPE FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE() "
                 + "AND TABLE_NAME = 'chat_messages' AND COLUMN_NAME = 'content'", String.class);
         if (!"text".equalsIgnoreCase(type)) {
-            // le texte chiffré est plus long que l'original ; ddl-auto=update ne change pas le type
             jdbc.execute("ALTER TABLE chat_messages MODIFY content TEXT");
         }
+        jdbc.update("UPDATE chat_messages SET channel = 'TEAM' WHERE channel IS NULL OR channel = ''");
+        jdbc.update("UPDATE chat_messages SET message_type = 'MESSAGE' WHERE message_type IS NULL OR message_type = ''");
+        jdbc.update("UPDATE chat_messages SET sender_role = 'STUDENT' WHERE sender_role IS NULL OR sender_role = ''");
         jdbc.queryForList("SELECT id, content FROM chat_messages WHERE content IS NOT NULL AND content NOT LIKE ?",
                         MessageCipher.PREFIX + "%")
                 .forEach(row -> jdbc.update("UPDATE chat_messages SET content = ? WHERE id = ?",

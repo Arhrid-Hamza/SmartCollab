@@ -209,7 +209,8 @@ public class ApplicationService {
                 p.getRequirements().stream().map(r -> new com.smartcollab.prof.dto.RequirementDto(r.getSkillId())).toList(),
                 p.getMilestones().stream().sorted(java.util.Comparator.comparingInt(com.smartcollab.prof.model.ProjectMilestone::getPosition))
                         .map(m -> new MilestoneDto(m.getId(), m.getTitle(), m.getPosition())).toList(), p.getDescriptionPdfName(),
-                java.util.List.copyOf(p.getTasks()));
+                java.util.List.copyOf(p.getTasks()),
+                p.getTargetNiveau(), p.getTargetFiliere(), p.getTargetGroupe());
     }
     private ResponseStatusException bad(String message) { return new ResponseStatusException(HttpStatus.BAD_REQUEST, message); }
     private ResponseStatusException missing(String message) { return new ResponseStatusException(HttpStatus.NOT_FOUND, message); }
