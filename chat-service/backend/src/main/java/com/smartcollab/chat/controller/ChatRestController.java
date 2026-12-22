@@ -21,6 +21,8 @@ import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.DeleteMapping;
+import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
@@ -68,6 +70,21 @@ public class ChatRestController {
                 body == null ? null : body.content(),
                 body == null ? null : body.messageType(),
                 body == null ? null : body.title());
+    }
+
+    @PutMapping("/projects/{projectId}/teams/{teamId}/messages/{messageId}")
+    @PreAuthorize("hasRole('STUDENT')")
+    public ChatMessageDto editTeamMessage(@PathVariable UUID projectId, @PathVariable UUID teamId, @PathVariable UUID messageId,
+                                          @RequestBody SendMessageRequest body,
+                                          @AuthenticationPrincipal AuthenticatedUser me, Authentication auth) {
+        return chat.editTeamMessage(projectId, teamId, messageId, me, jwt(auth), body == null ? null : body.content());
+    }
+
+    @DeleteMapping("/projects/{projectId}/teams/{teamId}/messages/{messageId}")
+    @PreAuthorize("hasRole('STUDENT')")
+    public ChatMessageDto deleteTeamMessage(@PathVariable UUID projectId, @PathVariable UUID teamId, @PathVariable UUID messageId,
+                                            @AuthenticationPrincipal AuthenticatedUser me, Authentication auth) {
+        return chat.deleteTeamMessage(projectId, teamId, messageId, me, jwt(auth));
     }
 
     @PostMapping(value = "/projects/{projectId}/teams/{teamId}/attachments", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)

@@ -17,7 +17,9 @@ public record ChatMessageDto(
         String senderLastName,
         String content,
         Attachment attachment,
-        OffsetDateTime createdAt
+        OffsetDateTime createdAt,
+        boolean edited,
+        boolean deleted
 ) {
     /** url : chemin REST (avec le JWT) pour télécharger le fichier. */
     public record Attachment(String name, String type, long size, String url) {}

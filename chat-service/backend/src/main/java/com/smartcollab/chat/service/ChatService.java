@@ -254,6 +254,40 @@ public class ChatService {
         return out;
     }
 
+    /** A group member may edit only their own message in the student team channel. */
+    public ChatMessageDto editTeamMessage(UUID projectId, UUID teamId, UUID messageId, AuthenticatedUser user,
+                                          String jwt, String content) {
+        ChatMessage message = ownTeamMessage(projectId, teamId, messageId, user, jwt);
+        String text = cleanText(content);
+        if (text.isEmpty() && !message.hasAttachment()) throw bad("Le message est vide.");
+        message.edit(text.isEmpty() ? null : text);
+        return publish(messages.save(message));
+    }
+
+    /** A group member may delete only their own message; the tombstone is broadcast to the group. */
+    public ChatMessageDto deleteTeamMessage(UUID projectId, UUID teamId, UUID messageId, AuthenticatedUser user, String jwt) {
+        ChatMessage message = ownTeamMessage(projectId, teamId, messageId, user, jwt);
+        String key = message.getAttachmentKey();
+        message.erase();
+        ChatMessage saved = messages.save(message);
+        if (key != null) {
+            try { Files.deleteIfExists(uploads.resolve(key)); }
+            catch (IOException ignored) { /* The cleared database key prevents future downloads. */ }
+        }
+        return publish(saved);
+    }
+
+    private ChatMessage ownTeamMessage(UUID projectId, UUID teamId, UUID messageId, AuthenticatedUser user, String jwt) {
+        access.requireAccess(ChatMessage.CHANNEL_TEAM, projectId, teamId, user, jwt);
+        ChatMessage message = messages.findByIdAndTeamIdAndChannel(messageId, teamId, ChatMessage.CHANNEL_TEAM)
+                .filter(row -> row.getDeletedAt() == null)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Message introuvable."));
+        if (!message.getSenderId().equals(user.userId())) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Vous ne pouvez modifier que vos propres messages.");
+        }
+        return message;
+    }
+
     /** Résumé des conversations PROF_TEAM des projets du professeur (dernier message + nombre de messages). */
     public List<ConversationSummaryDto> summariesForProfessor(AuthenticatedUser professor, String jwt, List<UUID> projectIds) {
         if (professor == null || !"PROFESSOR".equals(professor.role())) {
@@ -359,7 +393,9 @@ public class ChatService {
                 m.getSenderLastName(),
                 m.getContent(),
                 attachment,
-                m.getCreatedAt()
+                m.getCreatedAt(),
+                m.getEditedAt() != null,
+                m.getDeletedAt() != null
         );
     }
 

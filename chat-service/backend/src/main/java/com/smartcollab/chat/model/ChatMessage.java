@@ -96,6 +96,12 @@ public class ChatMessage {
     @Column(name = "created_at", nullable = false)
     private OffsetDateTime createdAt;
 
+    @Column(name = "edited_at")
+    private OffsetDateTime editedAt;
+
+    @Column(name = "deleted_at")
+    private OffsetDateTime deletedAt;
+
     public ChatMessage() {
     }
 
@@ -121,6 +127,20 @@ public class ChatMessage {
         this.attachmentKey = key;
     }
 
+    public void edit(String content) {
+        this.content = content;
+        this.editedAt = OffsetDateTime.now();
+    }
+
+    public void erase() {
+        this.content = null;
+        this.attachmentName = null;
+        this.attachmentType = null;
+        this.attachmentSize = null;
+        this.attachmentKey = null;
+        this.deletedAt = OffsetDateTime.now();
+    }
+
     public boolean hasAttachment() {
         return attachmentKey != null;
     }
@@ -141,4 +161,6 @@ public class ChatMessage {
     public Long getAttachmentSize() { return attachmentSize; }
     public String getAttachmentKey() { return attachmentKey; }
     public OffsetDateTime getCreatedAt() { return createdAt; }
+    public OffsetDateTime getEditedAt() { return editedAt; }
+    public OffsetDateTime getDeletedAt() { return deletedAt; }
 }

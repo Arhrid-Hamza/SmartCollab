@@ -3,7 +3,7 @@ import { AnimatePresence, motion } from 'motion/react';
 import { FileText, MessagesSquare, Paperclip, Send, X } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import MessageMenu from './MessageMenu';
-import { connectChat, deleteMessage, downloadAttachment, editMessage, fetchHistory, sendAttachment } from '../services/chatService';
+import { connectChat, deleteMessage, downloadAttachment, editMessage, fetchHistory, sendAttachment } from '../services/StudentChatService';
 import { colorFor } from '../utils/memberColors';
 
 const MAX_BYTES = 10 * 1024 * 1024; // 10 Mo
