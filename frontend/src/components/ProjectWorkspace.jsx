@@ -8,7 +8,7 @@ import ContextMeter from './ContextMeter';
 import TasksFlow from './TasksFlow';
 import ProjectPins from './ProjectPins';
 import useUnread from '../services/useUnread';
-import useActivity, { useUnseenActivity } from '../services/useActivity';
+import useActivity from '../services/useActivity';
 import ProjectSidePanel from './ProjectSidePanel';
 import WaveBackground from './WaveBackground';
 import { colorFor } from '../utils/memberColors';
@@ -176,7 +176,6 @@ const ProjectWorkspace = ({ project, hue = 152 }) => {
   }, [project.id, project.professorId]);
 
   const activity = useActivity(project.id, teamId);
-  badges.statistiques = useUnseenActivity(activity, { userId: user?.id, teamId, open: panel === 'statistiques' });
   const percentOf = (id) => (activity && activity.members.find((m) => m.userId === id)?.percent) || 0;
   const items = (members || []).map((m) => ({ label: nameOf(m), tokens: percentOf(m.id), color: colorFor(m.id) }));
 
