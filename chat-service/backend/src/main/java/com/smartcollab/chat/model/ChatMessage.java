@@ -63,6 +63,9 @@ public class ChatMessage {
     @Column(name = "title", length = 160)
     private String title;
 
+    @Column(name = "is_broadcast", nullable = false, columnDefinition = "boolean not null default false")
+    private boolean broadcast;
+
     @JdbcTypeCode(SqlTypes.VARCHAR)
     @Column(name = "sender_id", nullable = false, length = 36)
     private UUID senderId;
@@ -126,6 +129,9 @@ public class ChatMessage {
         this.attachmentSize = size;
         this.attachmentKey = key;
     }
+
+    public boolean isBroadcast() { return broadcast; }
+    public void setBroadcast(boolean broadcast) { this.broadcast = broadcast; }
 
     public void edit(String content) {
         this.content = content;

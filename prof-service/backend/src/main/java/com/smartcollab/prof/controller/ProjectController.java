@@ -107,8 +107,9 @@ public class ProjectController {
 
     @PostMapping("/{id}/mark-published-if-idle")
     @PreAuthorize("hasRole('PROFESSOR')")
-    public ProjectDto markPublishedIfIdle(@AuthenticationPrincipal AuthenticatedUser me, @PathVariable UUID id) {
-        return service.markPublishedIfIdle(me.userId(), id);
+    public ProjectDto markPublishedIfIdle(@AuthenticationPrincipal AuthenticatedUser me, @PathVariable UUID id,
+                                          Authentication authentication) {
+        return service.markPublishedIfIdle(me.userId(), id, (String) authentication.getCredentials());
     }
 
     @PostMapping("/{id}/team-progress")

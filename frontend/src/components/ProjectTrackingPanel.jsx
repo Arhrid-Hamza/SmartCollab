@@ -166,13 +166,13 @@ export const ProjectTrackingPanel = ({ project, onBack, onProjectUpdated, onMess
       if (entry.applicationId) {
         await api.delete(`/projects/${project.id}/applications/${entry.applicationId}`);
       } else if (entry.teamId) {
-        await api.delete(`/students/projects/${project.id}/teams/${entry.teamId}`);
+        await api.delete(`/students/projects/${project.id}/teams`, { params: { name: entry.name } });
       }
       showToast('L’équipe a été retirée du projet.');
       await load(true);
       onProjectUpdated?.();
     } catch (err) {
-      showToast(safeErrorMessage(err, 'Impossible de retirer cette équipe.'), 'error');
+      showToast(err?.response?.data?.message || safeErrorMessage(err, 'Impossible de retirer cette équipe.'), 'error');
     } finally {
       setRemovingKey('');
     }
@@ -200,7 +200,7 @@ export const ProjectTrackingPanel = ({ project, onBack, onProjectUpdated, onMess
       showToast(`Étape « ${milestone.title} » : ${stateLabel[next]}.`);
       onProjectUpdated?.();
     } catch (err) {
-      showToast(safeErrorMessage(err, 'Impossible de mettre à jour cette étape.'), 'error');
+      showToast(err?.response?.data?.message || safeErrorMessage(err, 'Impossible de mettre à jour cette étape.'), 'error');
     } finally {
       setUpdatingKey('');
     }

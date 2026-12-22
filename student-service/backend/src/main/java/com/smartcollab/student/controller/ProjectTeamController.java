@@ -1,6 +1,7 @@
 package com.smartcollab.student.controller;
 
 import com.smartcollab.student.dto.GithubLinkDto;
+import com.smartcollab.student.dto.MilestoneProgressRequest;
 import com.smartcollab.student.dto.MiniStatusRequest;
 import com.smartcollab.student.dto.MiniTasksRequest;
 import com.smartcollab.student.dto.MyTasksDto;
@@ -31,6 +32,16 @@ public class ProjectTeamController {
 
     public ProjectTeamController(ProjectTeamService service) {
         this.service = service;
+    }
+
+    /** Met à jour l'étape d'une équipe active pour le suivi par le professeur propriétaire. */
+    @PatchMapping("/{teamId}/milestones")
+    @PreAuthorize("hasAnyRole('PROFESSOR', 'STUDENT')")
+    public ProjectTeamDto updateMilestone(@PathVariable UUID projectId, @PathVariable UUID teamId,
+                                          @AuthenticationPrincipal AuthenticatedUser me,
+                                          Authentication authentication,
+                                          @RequestBody MilestoneProgressRequest request) {
+        return service.updateMilestone(projectId, teamId, me, request, (String) authentication.getCredentials());
     }
 
     /** Étudiant : groupes du projet. Professeur propriétaire du projet : mêmes groupes + campus, année, groupe de classe et nom du projet. */

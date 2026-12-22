@@ -105,10 +105,18 @@ public class StompAuthInterceptor implements ChannelInterceptor {
     }
 
     private void authorizeSend(StompHeaderAccessor accessor) {
-        activePrincipal(accessor);
+        StompPrincipal principal = activePrincipal(accessor);
         String destination = accessor.getDestination();
         if (destination == null || (!SEND.matcher(destination).matches() && !DIRECT_SEND.matcher(destination).matches())) {
             throw new MessagingException("Destination refusée.");
+        }
+        Matcher match = SEND.matcher(destination);
+        if (match.matches() && destination.contains("/prof/")) {
+            UUID projectId = UUID.fromString(match.group(1));
+            UUID teamId = UUID.fromString(match.group(2));
+            if (!access.canWrite(ChatMessage.CHANNEL_PROF_TEAM, projectId, teamId, principal.user(), principal.jwt())) {
+                throw new MessagingException("Seul le professeur ou le leader du groupe peut écrire dans cette discussion.");
+            }
         }
     }
 

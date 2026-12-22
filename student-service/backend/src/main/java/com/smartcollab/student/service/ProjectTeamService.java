@@ -2,6 +2,7 @@ package com.smartcollab.student.service;
 
 import com.smartcollab.student.dto.MiniTasksRequest;
 import com.smartcollab.student.dto.MyTasksDto;
+import com.smartcollab.student.dto.MilestoneProgressRequest;
 import com.smartcollab.student.dto.ProjectTeamDto;
 import com.smartcollab.student.dto.ProjectActivityDto;
 import java.time.OffsetDateTime;
@@ -14,6 +15,7 @@ import com.smartcollab.student.repository.TeamMiniTaskRepository;
 import com.smartcollab.student.repository.TeamTaskRepository;
 import com.smartcollab.student.model.ProjectTeam;
 import com.smartcollab.student.model.ProjectTeamMember;
+import com.smartcollab.student.security.AuthenticatedUser;
 import com.smartcollab.student.repository.ProjectTeamMemberRepository;
 import com.smartcollab.student.repository.ProjectTeamRepository;
 import org.springframework.dao.DataIntegrityViolationException;
@@ -97,6 +99,62 @@ public class ProjectTeamService {
             result.add(toDto(team, byTeam.getOrDefault(team.getId(), List.of())));
         }
         return result;
+    }
+
+    @Transactional
+    public ProjectTeamDto updateMilestone(UUID projectId, UUID teamId, AuthenticatedUser actor,
+                                          MilestoneProgressRequest request, String token) {
+        ProjectTeam team = teams.findByIdAndProjectId(teamId, projectId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Équipe introuvable dans ce projet."));
+        if (actor == null || actor.userId() == null) {
+            throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Authentification requise.");
+        }
+        if ("PROFESSOR".equals(actor.role())) {
+            verifyOwnership(projectId, token);
+        } else if ("STUDENT".equals(actor.role())) {
+            requireMemberTeam(projectId, teamId, actor.userId());
+        } else {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Action réservée au professeur propriétaire ou à un membre de l’équipe.");
+        }
+        if (request == null || request.milestoneId() == null) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Étape invalide.");
+        }
+        String status = request.status() == null ? "" : request.status().trim().toUpperCase(Locale.ROOT);
+        if (!List.of("NOT_STARTED", "IN_PROGRESS", "COMPLETED").contains(status)) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "État d’étape invalide.");
+        }
+        if (!projectContainsMilestone(projectId, request.milestoneId(), token)) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Cette étape n’existe plus dans le projet.");
+        }
+        Map<UUID, String> progress = team.getMilestoneProgress();
+        if ("NOT_STARTED".equals(status)) progress.remove(request.milestoneId());
+        else progress.put(request.milestoneId(), status);
+        team.setMilestoneProgress(progress);
+        teams.save(team);
+        List<UUID> memberIds = members.findByTeamId(teamId).stream().map(ProjectTeamMember::getUserId).toList();
+        return toDto(team, memberIds);
+    }
+
+    private boolean projectContainsMilestone(UUID projectId, UUID milestoneId, String token) {
+        HttpHeaders headers = new HttpHeaders();
+        headers.setBearerAuth(token);
+        try {
+            for (String path : List.of("/api/v1/projects/published", "/api/v1/projects/mine")) {
+                List<Map<String, Object>> projects = restTemplate.exchange(
+                        professorServiceUrl + path, HttpMethod.GET, new HttpEntity<>(headers),
+                        new ParameterizedTypeReference<List<Map<String, Object>>>() {}).getBody();
+                if (projects == null) continue;
+                for (Map<String, Object> project : projects) {
+                    if (!projectId.toString().equalsIgnoreCase(String.valueOf(project.get("id")))) continue;
+                    if (!(project.get("milestones") instanceof List<?> milestones)) return false;
+                    return milestones.stream().anyMatch(item -> item instanceof Map<?, ?> milestone
+                            && milestoneId.toString().equalsIgnoreCase(String.valueOf(milestone.get("id"))));
+                }
+            }
+        } catch (Exception ignored) {
+            // Fail closed when the professor service cannot verify the project's milestones.
+        }
+        return false;
     }
 
     @Transactional
@@ -658,6 +716,6 @@ public class ProjectTeamService {
     private ProjectTeamDto toDto(ProjectTeam team, List<UUID> memberIds) {
         return new ProjectTeamDto(team.getId(), team.getProjectId(), team.getName(), team.getLeaderId(), memberIds, team.getCreatedAt(),
                 team.getCampus(), team.getNiveau(), team.getGroupe(), team.getProjectTitle(),
-                team.getLeaderFirstName(), team.getLeaderLastName(), team.getGithubUrl());
+                team.getLeaderFirstName(), team.getLeaderLastName(), team.getGithubUrl(), team.getMilestoneProgress());
     }
 }

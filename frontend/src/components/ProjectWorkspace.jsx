@@ -1,7 +1,7 @@
 import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
 import { createPortal } from 'react-dom';
-import { Inbox } from 'lucide-react';
+import { FileText, Inbox, Paperclip } from 'lucide-react';
 import api, { assetUrl } from '../api/client';
 import { useAuth } from '../context/AuthContext';
 import ContextMeter from './ContextMeter';
@@ -13,6 +13,7 @@ import ProjectSidePanel from './ProjectSidePanel';
 import WaveBackground from './WaveBackground';
 import { colorFor } from '../utils/memberColors';
 import appLogo from '../assets/emsicollab-logo.png';
+import { downloadAttachment, fetchHistory as fetchChatHistory } from '../services/StudentChatService';
 
 /**
  * Zone de travail du projet, identique pour le leader et pour les membres du groupe.
@@ -82,6 +83,7 @@ const ProjectWorkspace = ({ project, hue = 152 }) => {
   const [panel, setPanel] = useState(null); // raccourci du Pin Cluster ouvert (menu à droite)
   const [cardsDone, setCardsDone] = useState(false); // les cartes ont fini leur animation : le Pin Cluster peut apparaître
   const [prof, setProf] = useState(null);
+  const [profBroadcasts, setProfBroadcasts] = useState([]);
   const box = useRef(null);
   const applied = useRef({ x: 0, y: 0 });
   const wide = useRef(null);
@@ -174,6 +176,20 @@ const ProjectWorkspace = ({ project, hue = 152 }) => {
       alive = false;
     };
   }, [project.id, project.professorId]);
+
+  // Les diffusions générales de l'enseignant sont présentées ici; les messages de groupe restent dans le chat à droite.
+  useEffect(() => {
+    if (!teamId) { setProfBroadcasts([]); return undefined; }
+    let alive = true;
+    const load = () => fetchChatHistory(project.id, teamId, 'prof')
+      .then((items) => {
+        if (alive) setProfBroadcasts((items || []).filter((item) => item.broadcast && !item.deleted).reverse());
+      })
+      .catch(() => {});
+    load();
+    const timer = window.setInterval(load, 15000);
+    return () => { alive = false; window.clearInterval(timer); };
+  }, [project.id, teamId]);
 
   const activity = useActivity(project.id, teamId);
   const percentOf = (id) => (activity && activity.members.find((m) => m.userId === id)?.percent) || 0;
@@ -275,12 +291,26 @@ const ProjectWorkspace = ({ project, hue = 152 }) => {
                 </div>
               </aside>
               {/* Messages et ressources du professeur */}
-              <div className="flex flex-1 flex-col items-center justify-center gap-2 p-6 text-center">
-                <Inbox className="h-7 w-7 text-white/35" strokeWidth={1.6} aria-hidden="true" />
-                <p className="m-0 text-sm font-semibold text-white/75">Aucun message pour le moment</p>
-                <p className="m-0 max-w-[220px] text-xs leading-relaxed text-white/45">
-                  Les annonces et les ressources de votre professeur apparaîtront ici
-                </p>
+              <div className="flex max-h-[440px] min-w-0 flex-1 flex-col gap-3 overflow-y-auto p-4">
+                {profBroadcasts.length ? profBroadcasts.map((item) => (
+                  <article key={item.id} className="rounded-xl border border-white/10 bg-white/[0.045] p-3 text-left">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="rounded-full bg-violet-400/15 px-2 py-1 text-[10px] font-bold text-violet-200">
+                        {item.messageType === 'COURSE_NOTE' ? 'Note de cours' : item.messageType === 'TP_NOTE' ? 'TP / Exercice' : item.messageType === 'ANNOUNCEMENT' ? 'Annonce' : 'Message général'}
+                      </span>
+                      <time className="shrink-0 text-[10px] text-white/40">{new Date(item.createdAt).toLocaleDateString('fr-FR', { day: '2-digit', month: 'short' })}</time>
+                    </div>
+                    {item.title && <h3 className="mb-1 mt-2 text-sm font-semibold text-white">{item.title}</h3>}
+                    {item.content && <p className="m-0 whitespace-pre-wrap text-sm leading-relaxed text-white/75">{item.content}</p>}
+                    {item.attachment && <button type="button" onClick={() => downloadAttachment(item.attachment)} className="mt-2 inline-flex items-center gap-2 rounded-lg bg-white/10 px-2.5 py-2 text-xs font-semibold text-white hover:bg-white/15"><Paperclip className="h-3.5 w-3.5" /><FileText className="h-3.5 w-3.5" /><span className="max-w-[220px] truncate">{item.attachment.name}</span></button>}
+                  </article>
+                )) : (
+                  <div className="flex flex-1 flex-col items-center justify-center gap-2 p-4 text-center">
+                    <Inbox className="h-7 w-7 text-white/35" strokeWidth={1.6} aria-hidden="true" />
+                    <p className="m-0 text-sm font-semibold text-white/75">Aucun message pour le moment</p>
+                    <p className="m-0 max-w-[220px] text-xs leading-relaxed text-white/45">Les annonces et les ressources de votre professeur apparaîtront ici</p>
+                  </div>
+                )}
               </div>
             </div>
           </motion.section>

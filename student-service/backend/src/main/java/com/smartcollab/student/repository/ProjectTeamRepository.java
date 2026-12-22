@@ -7,6 +7,7 @@ import java.util.List;
 import java.util.UUID;
 
 public interface ProjectTeamRepository extends JpaRepository<ProjectTeam, UUID> {
+    java.util.Optional<ProjectTeam> findByIdAndProjectId(UUID id, UUID projectId);
     List<ProjectTeam> findByProjectIdOrderByCreatedAtAsc(UUID projectId);
     boolean existsByProjectIdAndNameKey(UUID projectId, String nameKey);
     boolean existsByGithubUrlIgnoreCase(String githubUrl);

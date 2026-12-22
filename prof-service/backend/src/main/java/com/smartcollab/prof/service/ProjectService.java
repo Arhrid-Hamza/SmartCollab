@@ -20,8 +20,6 @@ import org.springframework.web.client.RestTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
-import jakarta.persistence.EntityManager;
-import jakarta.persistence.PersistenceContext;
 
 import java.util.List;
 import java.util.UUID;
@@ -39,9 +37,6 @@ public class ProjectService {
     private final RestTemplate restTemplate = new RestTemplate();
     @Value("${services.student-service.url:http://localhost:8086}")
     private String studentServiceUrl;
-    @PersistenceContext
-    private EntityManager entityManager;
-
     public ProjectService(ProjectRepository projects, ProjectVisitRepository visits, ProjectApplicationRepository applications) {
         this.projects = projects;
         this.visits = visits;
@@ -53,22 +48,32 @@ public class ProjectService {
         return projects.findByProfessorIdOrderByCreatedAtDesc(professorId).stream().map(this::toDto).toList();
     }
 
-    /** Reconcile statuses with student-service so direct team deletions are reflected on dashboard refresh. */
-    @Transactional(readOnly = true)
+    /** Reconcile assignment state with live teams so group creation and removal update the project status. */
+    @Transactional
     public List<ProjectDto> mine(UUID professorId, String token) {
         if (token != null && !token.isBlank()) {
-            List<UUID> ids = projects.findByProfessorIdOrderByCreatedAtDesc(professorId).stream().map(Project::getId).toList();
+            List<Project> ownedProjects = projects.findByProfessorIdOrderByCreatedAtDesc(professorId);
             HttpHeaders headers = new HttpHeaders();
             headers.setBearerAuth(token);
-            for (UUID id : ids) {
+            for (Project project : ownedProjects) {
                 try {
-                    restTemplate.exchange(studentServiceUrl + "/api/v1/students/projects/{projectId}/teams",
-                            HttpMethod.GET, new HttpEntity<>(headers), List.class, id);
+                    List<?> teams = restTemplate.exchange(studentServiceUrl + "/api/v1/students/projects/{projectId}/teams",
+                            HttpMethod.GET, new HttpEntity<>(headers), List.class, project.getId()).getBody();
+                    boolean hasAssignment = (teams != null && !teams.isEmpty())
+                            || applications.countByProjectIdAndStatus(project.getId(), ApplicationStatus.APPROVED) > 0;
+                    ProjectStatus current = project.getStatus();
+                    if (current == ProjectStatus.DRAFT || current == ProjectStatus.ARCHIVED) continue;
+                    ProjectStatus next = hasAssignment
+                            ? (current == ProjectStatus.COMPLETED ? ProjectStatus.COMPLETED : ProjectStatus.ASSIGNED)
+                            : ProjectStatus.PUBLISHED;
+                    if (current != next) {
+                        project.setStatus(next);
+                        projects.save(project);
+                    }
                 } catch (Exception ex) {
-                    // Project listing stays available if student-service is temporarily offline.
+                    // Keep the last known status if student-service is temporarily offline.
                 }
             }
-            entityManager.clear();
         }
         return projects.findByProfessorIdOrderByCreatedAtDesc(professorId).stream().map(this::toDto).toList();
     }
@@ -92,14 +97,28 @@ public class ProjectService {
     }
 
     /** Repasse le projet à PUBLISHED s'il était ASSIGNED et qu'il n'a plus aucune équipe ni candidature approuvée. */
-    public ProjectDto markPublishedIfIdle(UUID professorId, UUID id) {
+    public ProjectDto markPublishedIfIdle(UUID professorId, UUID id, String token) {
         Project p = owned(professorId, id);
         if (p.getStatus() == ProjectStatus.ASSIGNED
+                && !hasLiveTeams(id, token)
                 && applications.countByProjectIdAndStatus(id, ApplicationStatus.APPROVED) == 0) {
             p.setStatus(ProjectStatus.PUBLISHED);
             p = projects.save(p);
         }
         return toDto(p);
+    }
+
+    private boolean hasLiveTeams(UUID projectId, String token) {
+        if (token == null || token.isBlank()) return false;
+        HttpHeaders headers = new HttpHeaders();
+        headers.setBearerAuth(token);
+        try {
+            List<?> teams = restTemplate.exchange(studentServiceUrl + "/api/v1/students/projects/{projectId}/teams",
+                    HttpMethod.GET, new HttpEntity<>(headers), List.class, projectId).getBody();
+            return teams != null && !teams.isEmpty();
+        } catch (Exception ignored) {
+            return true; // Keep the assigned status if student-service cannot confirm that the project is idle.
+        }
     }
 
     /** Derive the project state from the live teams maintained by student-service. */

@@ -91,12 +91,13 @@ const GroupMessage = ({ projectId, teamId, channel = 'group', canWrite = true, a
 
   // Fusion sans doublon (historique + WebSocket + réponse REST), triée par date
   const addMessages = useCallback((incoming) => {
+    const visible = (incoming || []).filter((message) => channel !== 'prof' || !message.broadcast);
     setMessages((cur) => {
       const byId = new Map(cur.map((m) => [m.id, m]));
-      incoming.forEach((m) => byId.set(m.id, m));
+      visible.forEach((m) => byId.set(m.id, m));
       return [...byId.values()].sort((a, b) => new Date(a.createdAt) - new Date(b.createdAt));
     });
-  }, []);
+  }, [channel]);
 
   useEffect(() => {
     if (!projectId || !teamId) return undefined;

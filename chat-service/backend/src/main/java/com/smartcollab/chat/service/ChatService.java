@@ -87,7 +87,8 @@ public class ChatService {
     public ChatMessageDto sendText(UUID projectId, UUID teamId, String channel, AuthenticatedUser user, String jwt,
                                    String content, String messageType, String title) {
         String normalizedChannel = normalizeChannel(channel);
-        access.requireAccess(normalizedChannel, projectId, teamId, user, jwt);
+        if (ChatMessage.CHANNEL_PROF_TEAM.equals(normalizedChannel)) access.requireWrite(normalizedChannel, projectId, teamId, user, jwt);
+        else access.requireAccess(normalizedChannel, projectId, teamId, user, jwt);
         String text = cleanText(content);
         if (text.isEmpty()) throw bad("Le message est vide.");
         String cleanType = normalizeMessageType(messageType);
@@ -98,7 +99,8 @@ public class ChatService {
     /** Indicateur « en train d'écrire » : réservé aux membres du canal, diffusé sans rien enregistrer. */
     public void typing(UUID projectId, UUID teamId, String channel, AuthenticatedUser user, String jwt, boolean typing) {
         String normalizedChannel = normalizeChannel(channel);
-        access.requireAccess(normalizedChannel, projectId, teamId, user, jwt);
+        if (ChatMessage.CHANNEL_PROF_TEAM.equals(normalizedChannel)) access.requireWrite(normalizedChannel, projectId, teamId, user, jwt);
+        else access.requireAccess(normalizedChannel, projectId, teamId, user, jwt);
         String[] names = users.namesOf(user.userId(), jwt);
         broker.convertAndSend(topic(projectId, teamId, normalizedChannel) + "/typing",
                 new TypingEvent(user.userId(), user.role(), names[0], names[1], typing));
@@ -108,7 +110,8 @@ public class ChatService {
     public ChatMessageDto sendFile(UUID projectId, UUID teamId, String channel, AuthenticatedUser user, String jwt,
                                    String content, String messageType, String title, MultipartFile file) {
         String normalizedChannel = normalizeChannel(channel);
-        access.requireAccess(normalizedChannel, projectId, teamId, user, jwt);
+        if (ChatMessage.CHANNEL_PROF_TEAM.equals(normalizedChannel)) access.requireWrite(normalizedChannel, projectId, teamId, user, jwt);
+        else access.requireAccess(normalizedChannel, projectId, teamId, user, jwt);
         String text = cleanText(content);
         String cleanType = normalizeMessageType(messageType);
         String cleanTitle = cleanTitle(title);
@@ -150,7 +153,7 @@ public class ChatService {
                 if (!seenTeams.add(dedupe)) continue;
                 try {
                     access.requireAccess(ChatMessage.CHANNEL_PROF_TEAM, target.projectId(), target.teamId(), professor, jwt);
-                    ChatMessageDto dto = publish(save(
+                    ChatMessage broadcastMessage = save(
                             target.projectId(),
                             target.teamId(),
                             ChatMessage.CHANNEL_PROF_TEAM,
@@ -160,7 +163,9 @@ public class ChatService {
                             jwt,
                             text.isEmpty() ? null : text,
                             stored
-                    ));
+                    );
+                    broadcastMessage.setBroadcast(true);
+                    ChatMessageDto dto = publish(messages.save(broadcastMessage));
                     sent.add(dto);
                     sentTeamsCount++;
                 } catch (Exception ex) {
@@ -387,6 +392,7 @@ public class ChatService {
                 m.getChannel(),
                 m.getMessageType(),
                 m.getTitle(),
+                m.isBroadcast(),
                 m.getSenderId(),
                 m.getSenderRole(),
                 m.getSenderFirstName(),

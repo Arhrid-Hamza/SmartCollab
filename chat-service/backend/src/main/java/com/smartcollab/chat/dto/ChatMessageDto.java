@@ -11,6 +11,7 @@ public record ChatMessageDto(
         String channel,
         String messageType,
         String title,
+        boolean broadcast,
         UUID senderId,
         String senderRole,
         String senderFirstName,

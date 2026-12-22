@@ -2,19 +2,18 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 import {
   Activity, BookOpen, Check, CheckCheck, ChevronRight, FileText, FlaskConical,
-  FolderKanban, GraduationCap, LoaderCircle, Lock, Megaphone, MessageSquare,
-  Paperclip, Search, Send, Sparkles, UploadCloud, UserRound, Users, X,
+  FolderKanban, LoaderCircle, Lock, Megaphone, MessageSquare,
+  Paperclip, Search, Send, Sparkles, UploadCloud, Users, X,
 } from 'lucide-react';
 import api from '../api/client';
 import GroupMessage from './GroupMessage';
-import { broadcastAttachment, broadcastMessage, fetchConversationsSummary, fetchDirectSummaries } from '../services/chatService';
-import { hasActiveAcademicFilter, studentMatchesAcademic, teamMatchesAcademic } from '../utils/academicFilter';
+import { broadcastAttachment, broadcastMessage, fetchConversationsSummary } from '../services/chatService';
+import { hasActiveAcademicFilter, teamMatchesAcademic } from '../utils/academicFilter';
 import { showToast } from '../lib/alerts';
 import { useAuth } from '../context/AuthContext';
 
 const teamKeyOf = (projectId, teamId) => `team:${projectId}:${teamId}`;
 const rawTeamKey = (projectId, teamId) => `${projectId}:${teamId}`;
-const directKeyOf = (professorId, studentId) => `direct:${professorId}:${studentId}`;
 const seenStorageKey = (userId) => `smartcollab:prof-chat-seen:${userId || 'anon'}`;
 
 const readSeenMap = (userId) => {
@@ -100,25 +99,21 @@ export default function ProfessorMessaging({
 }) {
   const { user } = useAuth();
   const reduced = useReducedMotion();
-  const [sidebarTab, setSidebarTab] = useState('students'); // 'students' | 'teams'
   const [groups, setGroups] = useState([]);
   const [students, setStudents] = useState([]); // TOUS les étudiants enseignés par le professeur
   const [profiles, setProfiles] = useState({});
   const [teamSummaries, setTeamSummaries] = useState({}); // projectId:teamId -> summary
-  const [directSummaries, setDirectSummaries] = useState({}); // professorId:studentId -> summary
   const [seenMap, setSeenMap] = useState(() => readSeenMap(user?.id));
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState('');
-  const [selected, setSelected] = useState(''); // team:p:t or direct:prof:student
+  const [selected, setSelected] = useState(''); // team:p:t
   const [query, setQuery] = useState('');
   const [projectFilter, setProjectFilter] = useState('ALL');
   const [refreshKey, setRefreshKey] = useState(0);
 
   // Modal diffusion multiple ("Envoyer à tous")
   const [compose, setCompose] = useState(false);
-  const [targetStudents, setTargetStudents] = useState([]); // UUID[]
   const [targetTeams, setTargetTeams] = useState([]); // teamKeyOf[]
-  const [recipientTab, setRecipientTab] = useState('students'); // 'students' | 'teams'
   const [messageType, setMessageType] = useState('COURSE_NOTE');
   const [title, setTitle] = useState('');
   const [message, setMessage] = useState('');
@@ -128,9 +123,8 @@ export default function ProfessorMessaging({
   const fileInputRef = useRef(null);
 
   const loadSummaries = useCallback(async (projectIds) => {
-    const [teamRes, directRes] = await Promise.allSettled([
+    const [teamRes] = await Promise.allSettled([
       projectIds.length ? fetchConversationsSummary(projectIds) : Promise.resolve([]),
-      fetchDirectSummaries(),
     ]);
     if (teamRes.status === 'fulfilled') {
       const map = {};
@@ -138,13 +132,6 @@ export default function ProfessorMessaging({
         map[rawTeamKey(item.projectId, item.teamId)] = item;
       });
       setTeamSummaries(map);
-    }
-    if (directRes.status === 'fulfilled') {
-      const map = {};
-      (directRes.value || []).forEach((item) => {
-        map[rawTeamKey(item.projectId, item.teamId)] = item;
-      });
-      setDirectSummaries(map);
     }
   }, []);
 
@@ -189,26 +176,19 @@ export default function ProfessorMessaging({
       if (initialProjectId && initialTeamId) {
         const exact = nextGroups.find((g) => String(g.projectId) === String(initialProjectId) && String(g.teamId) === String(initialTeamId));
         if (exact) {
-          setSidebarTab('teams');
           setSelected(exact.key);
         }
       } else if (initialProjectId) {
         const byProject = nextGroups.find((g) => String(g.projectId) === String(initialProjectId));
         if (byProject) {
-          setSidebarTab('teams');
           setSelected(byProject.key);
         }
       } else {
         setSelected((cur) => {
-          if (cur && (nextGroups.some((g) => g.key === cur) || nextStudents.some((s) => directKeyOf(user?.id, s.id) === cur))) {
+          if (cur && nextGroups.some((g) => g.key === cur)) {
             return cur;
           }
-          if (nextStudents.length) {
-            setSidebarTab('students');
-            return directKeyOf(user?.id, nextStudents[0].id);
-          }
           if (nextGroups.length) {
-            setSidebarTab('teams');
             return nextGroups[0].key;
           }
           return '';
@@ -244,40 +224,18 @@ export default function ProfessorMessaging({
     });
   }, [user?.id]);
 
-  // Quels étudiants appartiennent déjà à une équipe ?
-  const studentTeamsMap = useMemo(() => {
-    const map = {};
-    groups.forEach((g) => {
-      g.memberIds.forEach((id) => {
-        if (!map[id]) map[id] = [];
-        map[id].push(g);
-      });
-    });
-    return map;
-  }, [groups]);
-
-  // Comptage non lus (équipes + directs)
+  // Comptage des conversations d'équipe non lues.
   const unreadInfo = useMemo(() => {
     const teamUnread = {};
-    const directUnread = {};
     groups.forEach((g) => {
       const last = teamSummaries[g.rawKey]?.lastMessage;
       if (!last || last.senderId === user?.id) { teamUnread[g.key] = false; return; }
       const seenAt = seenMap[g.rawKey];
       teamUnread[g.key] = !seenAt || new Date(last.createdAt) > new Date(seenAt);
     });
-    students.forEach((s) => {
-      const rk = rawTeamKey(user?.id, s.id);
-      const dk = directKeyOf(user?.id, s.id);
-      const last = directSummaries[rk]?.lastMessage;
-      if (!last || last.senderId === user?.id) { directUnread[dk] = false; return; }
-      const seenAt = seenMap[rk];
-      directUnread[dk] = !seenAt || new Date(last.createdAt) > new Date(seenAt);
-    });
     const teamsCount = Object.values(teamUnread).filter(Boolean).length;
-    const studentsCount = Object.values(directUnread).filter(Boolean).length;
-    return { teamUnread, directUnread, teamsCount, studentsCount, total: teamsCount + studentsCount };
-  }, [groups, students, teamSummaries, directSummaries, seenMap, user?.id]);
+    return { teamUnread, teamsCount, total: teamsCount };
+  }, [groups, teamSummaries, seenMap, user?.id]);
 
   useEffect(() => { onUnreadChange?.(unreadInfo.total); }, [unreadInfo.total, onUnreadChange]);
 
@@ -287,17 +245,10 @@ export default function ProfessorMessaging({
     if (selected.startsWith('team:')) {
       const group = groups.find((g) => g.key === selected);
       if (group) markSeen(group.rawKey, teamSummaries[group.rawKey]?.lastMessage?.createdAt);
-    } else if (selected.startsWith('direct:')) {
-      const studentId = selected.split(':')[2];
-      const rk = rawTeamKey(user?.id, studentId);
-      markSeen(rk, directSummaries[rk]?.lastMessage?.createdAt);
     }
-  }, [selected, groups, teamSummaries, directSummaries, markSeen, user?.id]);
+  }, [selected, groups, teamSummaries, markSeen]);
 
   const currentTeam = selected.startsWith('team:') ? groups.find((g) => g.key === selected) : null;
-  const currentStudent = selected.startsWith('direct:')
-    ? students.find((s) => directKeyOf(user?.id, s.id) === selected)
-    : null;
   const activeProject = currentTeam ? projects.find((p) => p.id === currentTeam.projectId) : null;
 
   const projectOptions = useMemo(() => {
@@ -321,13 +272,6 @@ export default function ProfessorMessaging({
     [groups, academicFilter, studentsById],
   );
 
-  const scopedStudents = useMemo(
-    () => (hasActiveAcademicFilter(academicFilter)
-      ? students.filter((s) => studentMatchesAcademic(s, academicFilter))
-      : students),
-    [students, academicFilter],
-  );
-
   const filteredTeams = useMemo(() => {
     const term = query.trim().toLocaleLowerCase('fr');
     return scopedTeams
@@ -340,58 +284,36 @@ export default function ProfessorMessaging({
       });
   }, [scopedTeams, query, projectFilter, teamSummaries]);
 
-  const filteredStudents = useMemo(() => {
-    const term = query.trim().toLocaleLowerCase('fr');
-    return scopedStudents
-      .filter((s) => !term || `${s.firstName} ${s.lastName} ${s.email} ${s.groupe || ''} ${s.filiere || ''} ${s.matricule || ''}`.toLocaleLowerCase('fr').includes(term))
-      .sort((a, b) => {
-        const ta = new Date(directSummaries[rawTeamKey(user?.id, a.id)]?.lastMessage?.createdAt || 0).getTime();
-        const tb = new Date(directSummaries[rawTeamKey(user?.id, b.id)]?.lastMessage?.createdAt || 0).getTime();
-        if (tb !== ta) return tb - ta;
-        return `${a.lastName || ''} ${a.firstName || ''}`.localeCompare(`${b.lastName || ''} ${b.firstName || ''}`, 'fr');
-      });
-  }, [scopedStudents, query, directSummaries, user?.id]);
-
-  // Ouvrir la modale "Envoyer à tous" — présélectionne tous les étudiants/équipes du filtre actif (ou tous si aucun filtre)
+  // Ouvrir la diffusion — tous les groupes avec projet sont présélectionnés.
   const openComposer = useCallback(() => {
-    setTargetStudents(scopedStudents.map((s) => s.id));
     setTargetTeams(scopedTeams.map((g) => g.key));
-    setRecipientTab('students');
     setMessageType('COURSE_NOTE');
     setTitle('');
     setMessage('');
     setFile(null);
     setFeedback('');
     setCompose(true);
-  }, [scopedStudents, scopedTeams]);
+  }, [scopedTeams]);
 
   useEffect(() => {
-    if (autoOpenBroadcast && !loading && (students.length > 0 || groups.length > 0)) {
+    if (autoOpenBroadcast && !loading && groups.length > 0) {
       openComposer();
       onBroadcastOpened?.();
     }
-  }, [autoOpenBroadcast, loading, students.length, groups.length, openComposer, onBroadcastOpened]);
+  }, [autoOpenBroadcast, loading, groups.length, openComposer, onBroadcastOpened]);
 
-  const toggleStudent = (id) => setTargetStudents((old) => (old.includes(id) ? old.filter((x) => x !== id) : [...old, id]));
-  const toggleAllStudents = () => setTargetStudents((old) => (old.length === scopedStudents.length && scopedStudents.every((s) => old.includes(s.id)) ? [] : scopedStudents.map((s) => s.id)));
   const toggleTeam = (key) => setTargetTeams((old) => (old.includes(key) ? old.filter((x) => x !== key) : [...old, key]));
   const toggleAllTeams = () => setTargetTeams((old) => (old.length === scopedTeams.length && scopedTeams.every((g) => old.includes(g.key)) ? [] : scopedTeams.map((g) => g.key)));
-  const selectAllEverything = () => {
-    setTargetStudents(scopedStudents.map((s) => s.id));
-    setTargetTeams(scopedTeams.map((g) => g.key));
-  };
-
   const applyTemplate = (tpl) => {
     setMessageType(tpl.type);
     setTitle(tpl.title);
     setMessage(tpl.text);
   };
 
-  const totalRecipientsCount = targetStudents.length + targetTeams.length;
+  const totalRecipientsCount = targetTeams.length;
   const totalMessagesCount = useMemo(
-    () => Object.values(teamSummaries).reduce((s, x) => s + (Number(x.messageCount) || 0), 0)
-      + Object.values(directSummaries).reduce((s, x) => s + (Number(x.messageCount) || 0), 0),
-    [teamSummaries, directSummaries],
+    () => Object.values(teamSummaries).reduce((s, x) => s + (Number(x.messageCount) || 0), 0),
+    [teamSummaries],
   );
 
   const broadcast = async (event) => {
@@ -406,7 +328,6 @@ export default function ProfessorMessaging({
       const result = file
         ? await broadcastAttachment({
           targets: teamPayload,
-          studentIds: targetStudents,
           file,
           text: message.trim(),
           title: title.trim(),
@@ -414,7 +335,6 @@ export default function ProfessorMessaging({
         })
         : await broadcastMessage({
           targets: teamPayload,
-          studentIds: targetStudents,
           content: message.trim(),
           title: title.trim(),
           messageType,
@@ -423,7 +343,7 @@ export default function ProfessorMessaging({
       await loadSummaries(projects.map((p) => p.id));
       setRefreshKey((k) => k + 1);
 
-      const summaryText = `Envoyé à ${result.sentStudents} étudiant${result.sentStudents > 1 ? 's' : ''}${result.sentTeams > 0 ? ` et ${result.sentTeams} équipe${result.sentTeams > 1 ? 's' : ''}` : ''}.`;
+      const summaryText = `Message envoyé à ${result.sentTeams} groupe${result.sentTeams > 1 ? 's' : ''}.`;
       if (result.failedCount > 0) {
         setFeedback(`${summaryText} ${result.failedCount} échec(s).`);
         showToast(`${summaryText} (${result.failedCount} échec)`, 'error');
@@ -442,8 +362,7 @@ export default function ProfessorMessaging({
   const handleMessageReceived = useCallback((msg, isHistory) => {
     if (!msg) return;
     const rk = rawTeamKey(msg.projectId, msg.teamId);
-    const setter = msg.channel === 'DIRECT' ? setDirectSummaries : setTeamSummaries;
-    setter((prev) => {
+    setTeamSummaries((prev) => {
       const existing = prev[rk];
       const existingTime = existing?.lastMessage ? new Date(existing.lastMessage.createdAt).getTime() : 0;
       const incomingTime = new Date(msg.createdAt).getTime();
@@ -458,7 +377,7 @@ export default function ProfessorMessaging({
         },
       };
     });
-    if (selected === teamKeyOf(msg.projectId, msg.teamId) || selected === directKeyOf(msg.projectId, msg.teamId)) {
+    if (selected === teamKeyOf(msg.projectId, msg.teamId)) {
       markSeen(rk, msg.createdAt);
     }
   }, [selected, markSeen]);
@@ -485,16 +404,13 @@ export default function ProfessorMessaging({
         <div className="relative flex flex-wrap items-end justify-between gap-5">
           <div>
             <p className="inline-flex items-center gap-2 rounded-full bg-white/10 px-3 py-1 text-[11px] font-bold uppercase tracking-[0.16em] text-emerald-100 backdrop-blur">
-              <MessageSquare className="h-3.5 w-3.5" /> Messagerie · Tous vos étudiants & équipes
+              <MessageSquare className="h-3.5 w-3.5" /> Messagerie des groupes projet
             </p>
             <h2 className="mt-3 text-2xl font-bold tracking-tight sm:text-3xl">Centre de communication</h2>
             <p className="mt-1.5 max-w-2xl text-sm leading-6 text-emerald-50/85">
-              Échangez en direct avec <strong>tous vos étudiants</strong> (même sans groupe) ou dans le salon privé de chaque équipe projet. Diffusez cours, TP et PDF en un clic.
+              Échangez avec chaque groupe de projet. Seul le leader répond ; les autres membres consultent les messages. Diffusez cours, TP et PDF à tous les groupes en un clic.
             </p>
             <div className="mt-4 flex flex-wrap gap-2 text-xs font-semibold">
-              <span className="inline-flex items-center gap-1.5 rounded-full bg-white/12 px-3 py-1 backdrop-blur">
-                <GraduationCap className="h-3.5 w-3.5 text-emerald-200" /> {scopedStudents.length} étudiant{scopedStudents.length > 1 ? 's' : ''}
-              </span>
               <span className="inline-flex items-center gap-1.5 rounded-full bg-white/12 px-3 py-1 backdrop-blur">
                 <FolderKanban className="h-3.5 w-3.5 text-emerald-200" /> {scopedTeams.length} équipe{scopedTeams.length > 1 ? 's' : ''}
               </span>
@@ -519,10 +435,10 @@ export default function ProfessorMessaging({
             whileHover={reduced ? undefined : { scale: 1.03 }}
             whileTap={reduced ? undefined : { scale: 0.97 }}
             onClick={openComposer}
-            disabled={(!scopedStudents.length && !scopedTeams.length) || loading}
+            disabled={!scopedTeams.length || loading}
             className="inline-flex items-center gap-2 rounded-2xl bg-white px-5 py-3 text-sm font-bold text-emerald-950 shadow-lg transition hover:bg-emerald-50 disabled:cursor-not-allowed disabled:opacity-50"
           >
-            <Send className="h-4 w-4" /> Envoyer à tous ({scopedStudents.length})
+            <Send className="h-4 w-4" /> Envoyer aux groupes ({scopedTeams.length})
           </motion.button>
         </div>
       </header>
@@ -536,26 +452,12 @@ export default function ProfessorMessaging({
 
       {/* Espace Inbox + Chat */}
       <div className="grid gap-4 lg:grid-cols-[minmax(280px,360px)_minmax(0,1fr)]">
-        {/* Sidebar avec onglets : Tous les étudiants / Équipes projets */}
+        {/* Discussions des groupes projet */}
         <aside className="flex flex-col overflow-hidden rounded-3xl border border-slate-200/90 bg-white shadow-sm">
           <div className="space-y-3 border-b border-slate-100 p-4">
-            <div className="grid grid-cols-2 gap-1 rounded-2xl bg-slate-100 p-1">
-              <button
-                type="button"
-                onClick={() => setSidebarTab('students')}
-                className={`flex items-center justify-center gap-1.5 rounded-xl px-2.5 py-2 text-xs font-bold transition ${sidebarTab === 'students' ? 'bg-white text-emerald-900 shadow-sm' : 'text-slate-500 hover:text-slate-800'}`}
-              >
-                <UserRound className="h-3.5 w-3.5" /> Étudiants ({scopedStudents.length})
-                {unreadInfo.studentsCount > 0 && <span className="h-2 w-2 rounded-full bg-amber-400" />}
-              </button>
-              <button
-                type="button"
-                onClick={() => setSidebarTab('teams')}
-                className={`flex items-center justify-center gap-1.5 rounded-xl px-2.5 py-2 text-xs font-bold transition ${sidebarTab === 'teams' ? 'bg-white text-emerald-900 shadow-sm' : 'text-slate-500 hover:text-slate-800'}`}
-              >
-                <Users className="h-3.5 w-3.5" /> Équipes ({scopedTeams.length})
-                {unreadInfo.teamsCount > 0 && <span className="h-2 w-2 rounded-full bg-amber-400" />}
-              </button>
+            <div className="flex items-center justify-between rounded-xl bg-emerald-50 px-3 py-2 text-sm font-bold text-emerald-900">
+              <span className="flex items-center gap-2"><Users className="h-4 w-4" /> Groupes avec projet</span>
+              <span>{scopedTeams.length}</span>
             </div>
 
             <label className="flex items-center gap-2 rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-slate-500 transition focus-within:border-emerald-400 focus-within:bg-white">
@@ -563,12 +465,12 @@ export default function ProfessorMessaging({
               <input
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
-                placeholder={sidebarTab === 'students' ? 'Nom, email, groupe…' : 'Équipe, projet, leader…'}
+                placeholder="Équipe, projet, leader…"
                 className="min-w-0 flex-1 bg-transparent text-sm text-slate-900 outline-none placeholder:text-slate-400"
               />
             </label>
 
-            {sidebarTab === 'teams' && projectOptions.length > 1 && (
+            {projectOptions.length > 1 && (
               <div className="flex gap-1.5 overflow-x-auto pb-1">
                 <button
                   type="button"
@@ -596,59 +498,6 @@ export default function ProfessorMessaging({
               <div className="flex items-center justify-center gap-2 p-8 text-sm text-slate-500">
                 <LoaderCircle className="h-4 w-4 animate-spin text-emerald-700" /> Chargement…
               </div>
-            ) : sidebarTab === 'students' ? (
-              !filteredStudents.length ? (
-                <div className="px-4 py-12 text-center">
-                  <GraduationCap className="mx-auto h-8 w-8 text-slate-300" />
-                  <p className="mt-2 text-sm font-semibold text-slate-700">Aucun étudiant trouvé</p>
-                </div>
-              ) : (
-                filteredStudents.map((s) => {
-                  const dk = directKeyOf(user?.id, s.id);
-                  const rk = rawTeamKey(user?.id, s.id);
-                  const isSelected = selected === dk;
-                  const last = directSummaries[rk]?.lastMessage;
-                  const unread = unreadInfo.directUnread[dk];
-                  const studentTeams = studentTeamsMap[s.id] || [];
-                  const preview = last
-                    ? last.content || (last.attachment ? `Fichier : ${last.attachment.name}` : last.title || 'Nouveau message')
-                    : `${s.groupe || 'Étudiant'}${studentTeams.length ? ` · ${studentTeams[0].name}` : ' · Sans groupe'}`;
-                  const initials = `${s.firstName?.[0] || ''}${s.lastName?.[0] || ''}`.toUpperCase() || 'ET';
-                  return (
-                    <button
-                      type="button"
-                      key={dk}
-                      onClick={() => setSelected(dk)}
-                      aria-current={isSelected ? 'true' : undefined}
-                      className={`group flex w-full items-start gap-3 rounded-2xl p-3 text-left transition ${isSelected ? 'bg-emerald-50 ring-1 ring-emerald-200' : 'hover:bg-slate-50'}`}
-                    >
-                      <span className={`relative grid h-10 w-10 shrink-0 place-items-center rounded-full text-xs font-bold transition ${isSelected ? 'bg-emerald-700 text-white' : 'bg-emerald-100 text-emerald-800'}`}>
-                        {initials}
-                        {unread && <span className="absolute -right-0.5 -top-0.5 h-3 w-3 rounded-full bg-amber-400 ring-2 ring-white" />}
-                      </span>
-                      <span className="min-w-0 flex-1">
-                        <span className="flex items-center justify-between gap-2">
-                          <span className={`truncate text-sm font-bold ${isSelected ? 'text-emerald-950' : 'text-slate-900'}`}>{s.firstName} {s.lastName}</span>
-                          {last?.createdAt && <span className="shrink-0 text-[10px] font-medium text-slate-400">{timeShort(last.createdAt)}</span>}
-                        </span>
-                        <span className="mt-0.5 flex items-center gap-1.5 text-[11px] font-medium">
-                          {studentTeams.length > 0 ? (
-                            <span className="rounded-full bg-emerald-100/80 px-2 py-0.5 text-[10px] font-bold text-emerald-800">{studentTeams[0].name}</span>
-                          ) : (
-                            <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[10px] font-semibold text-slate-500">Sans groupe</span>
-                          )}
-                          <span className="truncate text-slate-400">{s.groupe || ''}</span>
-                        </span>
-                        <span className={`mt-1 flex items-center gap-1 truncate text-xs ${unread ? 'font-semibold text-slate-900' : 'text-slate-500'}`}>
-                          {last?.attachment && <Paperclip className="h-3 w-3 shrink-0" />}
-                          <span className="truncate">{last ? (last.senderId === user?.id ? 'Vous : ' : '') : ''}{preview}</span>
-                        </span>
-                      </span>
-                      <ChevronRight className={`mt-2 h-4 w-4 shrink-0 transition ${isSelected ? 'translate-x-0.5 text-emerald-700' : 'text-slate-300 group-hover:text-slate-500'}`} />
-                    </button>
-                  );
-                })
-              )
             ) : !filteredTeams.length ? (
               <div className="px-4 py-12 text-center">
                 <Users className="mx-auto h-8 w-8 text-slate-300" />
@@ -696,54 +545,7 @@ export default function ProfessorMessaging({
 
         {/* Zone de conversation */}
         <div className="flex min-h-[560px] flex-col overflow-hidden rounded-3xl border border-slate-800/90 bg-gradient-to-br from-[#0e1513] via-[#131d1a] to-[#1b2724] shadow-lg">
-          {currentStudent ? (
-            <>
-              <div className="flex flex-wrap items-center justify-between gap-3 border-b border-white/10 bg-white/[0.04] px-5 py-4 text-white">
-                <div className="flex min-w-0 items-center gap-3">
-                  <span className="grid h-11 w-11 shrink-0 place-items-center rounded-full bg-emerald-400/20 text-sm font-bold text-emerald-200 ring-1 ring-emerald-400/35">
-                    {`${currentStudent.firstName?.[0] || ''}${currentStudent.lastName?.[0] || ''}`.toUpperCase()}
-                  </span>
-                  <div className="min-w-0">
-                    <div className="flex flex-wrap items-center gap-2">
-                      <h3 className="truncate text-base font-bold">{currentStudent.firstName} {currentStudent.lastName}</h3>
-                      <span className="inline-flex items-center gap-1 rounded-full bg-sky-400/15 px-2 py-0.5 text-[10px] font-semibold text-sky-200">
-                        <Lock className="h-2.5 w-2.5" /> Message direct
-                      </span>
-                    </div>
-                    <p className="mt-0.5 truncate text-xs text-white/60">
-                      {currentStudent.email}
-                      {currentStudent.groupe ? ` · ${currentStudent.groupe}` : ''}
-                      {currentStudent.niveau ? ` · ${currentStudent.niveau}` : ''}
-                    </p>
-                  </div>
-                </div>
-                {(studentTeamsMap[currentStudent.id] || []).length > 0 && (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      const t = studentTeamsMap[currentStudent.id][0];
-                      setSidebarTab('teams');
-                      setSelected(t.key);
-                    }}
-                    className="inline-flex items-center gap-1.5 rounded-xl border border-white/15 bg-white/10 px-3 py-1.5 text-xs font-semibold text-white transition hover:bg-white/20"
-                  >
-                    <Users className="h-3.5 w-3.5" /> Salon d’équipe ({studentTeamsMap[currentStudent.id][0].name})
-                  </button>
-                )}
-              </div>
-              <GroupMessage
-                key={directKeyOf(user?.id, currentStudent.id)}
-                projectId={user?.id}
-                teamId={currentStudent.id}
-                channel="DIRECT"
-                showProfTools
-                onMessageReceived={handleMessageReceived}
-                externalRefreshKey={refreshKey}
-                emptyTitle={`Discussion directe avec ${currentStudent.firstName}`}
-                emptyDescription="Envoyez un message, une note de cours, un TP ou un PDF directement à cet étudiant, même s’il n’a pas encore de groupe."
-              />
-            </>
-          ) : currentTeam ? (
+          {currentTeam ? (
             <>
               <div className="flex flex-wrap items-center justify-between gap-3 border-b border-white/10 bg-white/[0.04] px-5 py-4 text-white">
                 <div className="flex min-w-0 items-center gap-3">
@@ -802,9 +604,9 @@ export default function ProfessorMessaging({
               <span className="grid h-16 w-16 place-items-center rounded-2xl bg-emerald-400/10 text-emerald-300">
                 <MessageSquare className="h-8 w-8" />
               </span>
-              <p className="text-base font-semibold text-white/85">Choisissez un étudiant ou une équipe</p>
+              <p className="text-base font-semibold text-white/85">Choisissez une équipe projet</p>
               <p className="max-w-sm text-xs leading-relaxed text-white/50">
-                Ou cliquez sur « Envoyer à tous » pour diffuser une note de cours, un TP ou un PDF à tous vos étudiants.
+                Ou diffusez une note, un TP ou un fichier à tous les groupes qui ont un projet.
               </p>
             </div>
           )}
@@ -824,7 +626,7 @@ export default function ProfessorMessaging({
             <motion.form
               role="dialog"
               aria-modal="true"
-              aria-label="Envoyer un message à tous les étudiants"
+              aria-label="Envoyer un message à tous les groupes projet"
               onSubmit={broadcast}
               initial={reduced ? false : { y: 18, scale: 0.96, opacity: 0 }}
               animate={{ y: 0, scale: 1, opacity: 1 }}
@@ -837,8 +639,8 @@ export default function ProfessorMessaging({
                   <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-50 px-2.5 py-1 text-[11px] font-bold text-emerald-800">
                     <Sparkles className="h-3.5 w-3.5" /> Diffusion générale
                   </span>
-                  <h3 className="mt-2 text-2xl font-bold tracking-tight text-slate-950">Envoyer à tous vos étudiants</h3>
-                  <p className="mt-1 text-sm text-slate-500">Partagez un cours, un TP ou un PDF avec <strong>tous vos étudiants</strong> (avec ou sans groupe) et/ou les salons d’équipes.</p>
+                  <h3 className="mt-2 text-2xl font-bold tracking-tight text-slate-950">Envoyer aux groupes projet</h3>
+                  <p className="mt-1 text-sm text-slate-500">Partagez un cours, un TP ou un PDF avec les groupes ayant un projet attribué.</p>
                 </div>
                 <button type="button" disabled={sending} onClick={() => { setCompose(false); setFeedback(''); }} aria-label="Fermer" className="rounded-xl p-2 text-slate-400 transition hover:bg-slate-100 hover:text-slate-700">
                   <X className="h-5 w-5" />
@@ -902,77 +704,26 @@ export default function ProfessorMessaging({
                 }} />
               </div>
 
-              {/* Destinataires : Onglets Tous les étudiants / Équipes */}
+              {/* Destinataires : les groupes ayant un projet */}
               <div className="space-y-3">
                 <div className="flex flex-wrap items-center justify-between gap-2">
-                  <h4 className="text-sm font-bold text-slate-900">
-                    Destinataires : <span className="text-emerald-700">{targetStudents.length} étudiant{targetStudents.length > 1 ? 's' : ''}</span>
-                    {groups.length > 0 && <> · <span className="text-teal-700">{targetTeams.length} équipe{targetTeams.length > 1 ? 's' : ''}</span></>}
-                  </h4>
-                  <button type="button" onClick={selectAllEverything} className="rounded-full bg-emerald-700 px-3 py-1 text-xs font-bold text-white transition hover:bg-emerald-800">
-                    Tout sélectionner
+                  <h4 className="text-sm font-bold text-slate-900">Destinataires : <span className="text-teal-700">{targetTeams.length} groupe{targetTeams.length > 1 ? 's' : ''}</span></h4>
+                  <button type="button" onClick={toggleAllTeams} className="rounded-full bg-emerald-700 px-3 py-1 text-xs font-bold text-white transition hover:bg-emerald-800">
+                    {scopedTeams.length > 0 && scopedTeams.every((g) => targetTeams.includes(g.key)) ? 'Tout désélectionner' : 'Sélectionner tous les groupes'}
                   </button>
                 </div>
-
-                <div className="grid grid-cols-2 gap-1 rounded-xl bg-slate-100 p-1">
-                  <button type="button" onClick={() => setRecipientTab('students')} className={`rounded-lg px-3 py-1.5 text-xs font-bold transition ${recipientTab === 'students' ? 'bg-white text-emerald-900 shadow-sm' : 'text-slate-600'}`}>
-                    Étudiants ({targetStudents.length}/{scopedStudents.length})
-                  </button>
-                  <button type="button" onClick={() => setRecipientTab('teams')} className={`rounded-lg px-3 py-1.5 text-xs font-bold transition ${recipientTab === 'teams' ? 'bg-white text-emerald-900 shadow-sm' : 'text-slate-600'}`}>
-                    Équipes projets ({targetTeams.length}/{scopedTeams.length})
-                  </button>
+                <div className="max-h-48 space-y-1 overflow-y-auto rounded-2xl border border-slate-200 bg-slate-50/70 p-2">
+                  {scopedTeams.length ? scopedTeams.map((group) => {
+                    const checked = targetTeams.includes(group.key);
+                    return (
+                      <label key={group.key} className={`flex cursor-pointer items-center gap-3 rounded-xl px-3 py-2 transition ${checked ? 'bg-white shadow-sm ring-1 ring-emerald-200' : 'hover:bg-white/70'}`}>
+                        <input type="checkbox" checked={checked} onChange={() => toggleTeam(group.key)} className="h-4 w-4 accent-emerald-700" />
+                        <span className="min-w-0 flex-1"><span className="block truncate text-sm font-semibold text-slate-900">{group.name}</span><span className="block truncate text-xs text-slate-500">{group.projectTitle}</span></span>
+                        <span className="shrink-0 rounded-full bg-slate-100 px-2 py-0.5 text-[10px] font-bold text-slate-600">{group.members} membre{group.members > 1 ? 's' : ''}</span>
+                      </label>
+                    );
+                  }) : <p className="p-4 text-center text-xs text-slate-500">Aucun groupe avec projet pour ce filtre.</p>}
                 </div>
-
-                {recipientTab === 'students' ? (
-                  <div className="space-y-2">
-                    <div className="flex justify-end">
-                      <button type="button" onClick={toggleAllStudents} className="text-xs font-bold text-emerald-700 hover:underline">
-                        {scopedStudents.length > 0 && scopedStudents.every((s) => targetStudents.includes(s.id)) ? 'Tout désélectionner (étudiants)' : 'Tout sélectionner (étudiants)'}
-                      </button>
-                    </div>
-                    <div className="max-h-48 space-y-1 overflow-y-auto rounded-2xl border border-slate-200 bg-slate-50/70 p-2">
-                      {scopedStudents.length ? scopedStudents.map((s) => {
-                        const checked = targetStudents.includes(s.id);
-                        const inTeam = (studentTeamsMap[s.id] || []).length > 0;
-                        return (
-                          <label key={s.id} className={`flex cursor-pointer items-center gap-3 rounded-xl px-3 py-2 transition ${checked ? 'bg-white shadow-sm ring-1 ring-emerald-200' : 'hover:bg-white/70'}`}>
-                            <input type="checkbox" checked={checked} onChange={() => toggleStudent(s.id)} className="h-4 w-4 accent-emerald-700" />
-                            <span className="min-w-0 flex-1">
-                              <span className="block truncate text-sm font-semibold text-slate-900">{s.firstName} {s.lastName}</span>
-                              <span className="block truncate text-xs text-slate-500">{s.email}{s.groupe ? ` · ${s.groupe}` : ''}</span>
-                            </span>
-                            <span className={`shrink-0 rounded-full px-2 py-0.5 text-[10px] font-bold ${inTeam ? 'bg-emerald-100 text-emerald-800' : 'bg-slate-200 text-slate-600'}`}>
-                              {inTeam ? studentTeamsMap[s.id][0].name : 'Sans groupe'}
-                            </span>
-                          </label>
-                        );
-                      }) : <p className="p-4 text-center text-xs text-slate-500">Aucun étudiant pour ce filtre.</p>}
-                    </div>
-                  </div>
-                ) : (
-                  <div className="space-y-2">
-                    <div className="flex justify-end">
-                      <button type="button" onClick={toggleAllTeams} className="text-xs font-bold text-emerald-700 hover:underline">
-                        {scopedTeams.length > 0 && scopedTeams.every((g) => targetTeams.includes(g.key)) ? 'Tout désélectionner (équipes)' : 'Tout sélectionner (équipes)'}
-                      </button>
-                    </div>
-                    <div className="max-h-48 space-y-1 overflow-y-auto rounded-2xl border border-slate-200 bg-slate-50/70 p-2">
-                      {scopedTeams.length ? scopedTeams.map((group) => {
-                        const checked = targetTeams.includes(group.key);
-                        return (
-                          <label key={group.key} className={`flex cursor-pointer items-center gap-3 rounded-xl px-3 py-2 transition ${checked ? 'bg-white shadow-sm ring-1 ring-emerald-200' : 'hover:bg-white/70'}`}>
-                            <input type="checkbox" checked={checked} onChange={() => toggleTeam(group.key)} className="h-4 w-4 accent-emerald-700" />
-                            <span className="min-w-0 flex-1">
-                              <span className="block truncate text-sm font-semibold text-slate-900">{group.name}</span>
-                              <span className="block truncate text-xs text-slate-500">{group.projectTitle}</span>
-                            </span>
-                            <span className="shrink-0 rounded-full bg-slate-100 px-2 py-0.5 text-[10px] font-bold text-slate-600">{group.members} membre{group.members > 1 ? 's' : ''}</span>
-                          </label>
-                        );
-                      }) : <p className="p-4 text-center text-xs text-slate-500">Aucune équipe projet pour ce filtre.</p>}
-                    </div>
-                  </div>
-                )}
               </div>
 
               {feedback && <p role="alert" className="rounded-xl bg-amber-50 px-3.5 py-2.5 text-sm font-medium text-amber-900">{feedback}</p>}
@@ -983,7 +734,7 @@ export default function ProfessorMessaging({
                 </button>
                 <button type="submit" disabled={sending || totalRecipientsCount === 0 || (!message.trim() && !file)} className="inline-flex items-center gap-2 rounded-xl bg-emerald-700 px-6 py-2.5 text-sm font-bold text-white shadow-md transition hover:bg-emerald-800 disabled:cursor-not-allowed disabled:opacity-50">
                   {sending ? <LoaderCircle className="h-4 w-4 animate-spin" /> : <Check className="h-4 w-4" />}
-                  {sending ? 'Diffusion en cours…' : `Envoyer (${targetStudents.length} étudiant${targetStudents.length > 1 ? 's' : ''}${targetTeams.length > 0 ? ` + ${targetTeams.length} éq.` : ''})`}
+                  {sending ? 'Diffusion en cours…' : `Envoyer aux ${targetTeams.length} groupe${targetTeams.length > 1 ? 's' : ''}`}
                 </button>
               </div>
             </motion.form>

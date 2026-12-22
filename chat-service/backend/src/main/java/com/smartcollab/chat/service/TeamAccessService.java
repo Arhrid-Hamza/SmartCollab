@@ -35,6 +35,7 @@ public class TeamAccessService {
     private final Map<String, Long> memberUntil = new ConcurrentHashMap<>();
     private final Map<String, Long> ownerUntil = new ConcurrentHashMap<>();
     private final Map<String, Long> teamExistsUntil = new ConcurrentHashMap<>();
+    private final Map<String, Long> leaderUntil = new ConcurrentHashMap<>();
 
     public TeamAccessService(RestTemplate http,
                              @Value("${services.student-service.url}") String studentServiceUrl,
@@ -77,6 +78,42 @@ public class TeamAccessService {
                         : "Vous ne faites pas partie de ce groupe.";
             throw new ResponseStatusException(HttpStatus.FORBIDDEN, message);
         }
+    }
+
+    /** Dans le salon professeur, seuls le professeur propriétaire et le leader peuvent publier. */
+    public boolean canWrite(String channel, UUID projectId, UUID teamId, AuthenticatedUser user, String jwt) {
+        if (!ChatMessage.CHANNEL_PROF_TEAM.equals(channel)) return canAccess(channel, projectId, teamId, user, jwt);
+        if (user == null || user.userId() == null) return false;
+        if ("PROFESSOR".equals(user.role())) return canAccess(channel, projectId, teamId, user, jwt);
+        return "STUDENT".equals(user.role()) && isLeader(projectId, teamId, user.userId(), jwt);
+    }
+
+    public void requireWrite(String channel, UUID projectId, UUID teamId, AuthenticatedUser user, String jwt) {
+        if (!canWrite(channel, projectId, teamId, user, jwt)) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN,
+                    "Seul le professeur ou le leader du groupe peut écrire dans cette discussion.");
+        }
+    }
+
+    public boolean isLeader(UUID projectId, UUID teamId, UUID userId, String jwt) {
+        String key = projectId + ":" + teamId + ":" + userId;
+        Long until = leaderUntil.get(key);
+        long now = System.currentTimeMillis();
+        if (until != null && until > now) return true;
+        HttpHeaders headers = new HttpHeaders();
+        headers.setBearerAuth(jwt);
+        try {
+            List<Map<String, Object>> teams = http.exchange(
+                    studentServiceUrl + "/api/v1/students/projects/{projectId}/teams", HttpMethod.GET,
+                    new HttpEntity<>(headers), new ParameterizedTypeReference<List<Map<String, Object>>>() {}, projectId).getBody();
+            if (teams != null && teams.stream().anyMatch(team -> teamId.toString().equalsIgnoreCase(String.valueOf(team.get("id")))
+                    && userId.toString().equalsIgnoreCase(String.valueOf(team.get("leaderId"))))) {
+                leaderUntil.put(key, now + TTL_MS);
+                return true;
+            }
+        } catch (Exception ignored) { /* refus par prudence si student-service est indisponible */ }
+        leaderUntil.remove(key);
+        return false;
     }
 
     public boolean isProjectOwner(UUID projectId, UUID professorId, String jwt) {

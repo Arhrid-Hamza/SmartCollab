@@ -5,6 +5,8 @@ import org.hibernate.annotations.JdbcTypeCode;
 import org.hibernate.type.SqlTypes;
 
 import java.time.OffsetDateTime;
+import java.util.LinkedHashMap;
+import java.util.Map;
 import java.util.UUID;
 
 /**
@@ -69,6 +71,10 @@ public class ProjectTeam {
     @Column(name = "github_url", length = 255)
     private String githubUrl;
 
+    /** Statuts des étapes du projet, sous la forme milestone UUID=STATUS séparée par des virgules. */
+    @Column(name = "milestone_progress", columnDefinition = "TEXT")
+    private String milestoneProgress;
+
     public ProjectTeam() {
     }
 
@@ -101,6 +107,22 @@ public class ProjectTeam {
     public void setProjectTitle(String projectTitle) { this.projectTitle = projectTitle; }
     public String getGithubUrl() { return githubUrl; }
     public void setGithubUrl(String githubUrl) { this.githubUrl = githubUrl; }
+    public Map<UUID, String> getMilestoneProgress() {
+        Map<UUID, String> result = new LinkedHashMap<>();
+        if (milestoneProgress == null || milestoneProgress.isBlank()) return result;
+        for (String item : milestoneProgress.split(",")) {
+            String[] pair = item.split("=", 2);
+            if (pair.length != 2) continue;
+            try { result.put(UUID.fromString(pair[0]), pair[1]); }
+            catch (IllegalArgumentException ignored) { /* Ignore malformed legacy values. */ }
+        }
+        return result;
+    }
+    public void setMilestoneProgress(Map<UUID, String> progress) {
+        milestoneProgress = progress == null ? "" : progress.entrySet().stream()
+                .map(entry -> entry.getKey() + "=" + entry.getValue())
+                .collect(java.util.stream.Collectors.joining(","));
+    }
     public String getLeaderFirstName() { return leaderFirstName; }
     public String getLeaderLastName() { return leaderLastName; }
     public void setLeaderName(String firstName, String lastName) {
