@@ -9,6 +9,7 @@ import com.smartcollab.student.dto.ProjectTeamDto;
 import com.smartcollab.student.dto.TaskStatusRequest;
 import com.smartcollab.student.dto.ProjectTeamRequest;
 import com.smartcollab.student.dto.TeamSetupRequest;
+import com.smartcollab.student.dto.TeamMilestoneRequest;
 import com.smartcollab.student.dto.TeamTaskDto;
 import com.smartcollab.student.security.AuthenticatedUser;
 import com.smartcollab.student.service.ProjectTeamService;
@@ -103,8 +104,9 @@ public class ProjectTeamController {
     @PreAuthorize("hasRole('STUDENT')")
     public MyTasksDto saveMiniTasks(@PathVariable UUID projectId, @PathVariable UUID teamId,
                                     @AuthenticationPrincipal AuthenticatedUser me,
+                                    Authentication authentication,
                                     @RequestBody MiniTasksRequest body) {
-        return service.saveMiniTasks(projectId, teamId, me.userId(), body);
+        return service.saveMiniTasks(projectId, teamId, me.userId(), body, (String) authentication.getCredentials());
     }
 
     /** Change le statut d'une de mes mini-tâches (pas encore / en cours / fini). Une mini-tâche finie ne peut plus être modifiée. */
@@ -112,8 +114,9 @@ public class ProjectTeamController {
     @PreAuthorize("hasRole('STUDENT')")
     public MyTasksDto.Mini updateMiniStatus(@PathVariable UUID projectId, @PathVariable UUID teamId, @PathVariable Long miniId,
                                             @AuthenticationPrincipal AuthenticatedUser me,
+                                            Authentication authentication,
                                             @RequestBody MiniStatusRequest body) {
-        return service.updateMiniStatus(projectId, teamId, me.userId(), miniId, body == null ? null : body.status());
+        return service.updateMiniStatus(projectId, teamId, me.userId(), miniId, body == null ? null : body.status(), (String) authentication.getCredentials());
     }
 
     /** Statut d'une de mes tâches sans mini-tâche. */
@@ -121,8 +124,19 @@ public class ProjectTeamController {
     @PreAuthorize("hasRole('STUDENT')")
     public MyTasksDto updateTaskStatus(@PathVariable UUID projectId, @PathVariable UUID teamId,
                                        @AuthenticationPrincipal AuthenticatedUser me,
+                                       Authentication authentication,
                                        @RequestBody TaskStatusRequest body) {
-        return service.updateTaskStatus(projectId, teamId, me.userId(), body.title(), body.status());
+        return service.updateTaskStatus(projectId, teamId, me.userId(), body.title(), body.status(), (String) authentication.getCredentials());
+    }
+
+    @PatchMapping("/{teamId}/milestones")
+    @PreAuthorize("hasAnyRole('STUDENT', 'PROFESSOR')")
+    public ProjectTeamDto updateMilestone(@PathVariable UUID projectId, @PathVariable UUID teamId,
+                                          @AuthenticationPrincipal AuthenticatedUser me, Authentication authentication,
+                                          @RequestBody TeamMilestoneRequest body) {
+        return service.updateMilestone(projectId, teamId, me.userId(), me.role(),
+                (String) authentication.getCredentials(), body == null ? null : body.milestoneId(),
+                body == null ? null : body.status());
     }
 
     /** Avancement du groupe et activité de ses membres. */
@@ -134,11 +148,13 @@ public class ProjectTeamController {
     }
 
     @DeleteMapping("/{teamId}")
-    @PreAuthorize("hasRole('STUDENT')")
+    @PreAuthorize("hasAnyRole('STUDENT', 'PROFESSOR')")
     @ResponseStatus(HttpStatus.NO_CONTENT)
     public void delete(@PathVariable UUID projectId, @PathVariable UUID teamId,
-                       @AuthenticationPrincipal AuthenticatedUser me) {
-        service.delete(projectId, teamId, me.userId());
+                       @AuthenticationPrincipal AuthenticatedUser me, Authentication authentication) {
+        String token = (String) authentication.getCredentials();
+        if ("PROFESSOR".equals(me.role())) service.deleteTeamByProfessor(projectId, teamId, token);
+        else service.delete(projectId, teamId, me.userId(), token);
     }
 
     @DeleteMapping

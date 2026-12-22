@@ -9,6 +9,7 @@ import com.smartcollab.student.dto.ProjectTeamRequest;
 import com.smartcollab.student.dto.TeamSetupRequest;
 import com.smartcollab.student.dto.TeamTaskDto;
 import com.smartcollab.student.dto.TeamProgressDto;
+import com.smartcollab.student.dto.TeamProjectProgressRequest;
 import com.smartcollab.student.model.TeamMilestoneProgress;
 import com.smartcollab.student.model.TeamMilestoneProgressId;
 import com.smartcollab.student.model.TeamMiniTask;
@@ -88,14 +89,14 @@ public class ProjectTeamService {
     @Transactional
     public List<ProjectTeamDto> listForProfessor(UUID projectId, String token) {
         verifyOwnership(projectId, token);
+        purgeOrphanMembers(projectId);
+        purgeEmptyTeams(projectId);
         Map<UUID, List<UUID>> byTeam = members.findByProjectId(projectId).stream()
                 .collect(Collectors.groupingBy(ProjectTeamMember::getTeamId, LinkedHashMap::new,
                         Collectors.mapping(ProjectTeamMember::getUserId, Collectors.toList())));
         List<ProjectTeamDto> result = new ArrayList<>();
         List<ProjectTeam> list = teams.findByProjectIdOrderByCreatedAtAsc(projectId);
-        if (!list.isEmpty()) {
-            syncProjectAssigned(projectId, token);
-        }
+        syncProjectProgress(projectId, token);
         for (ProjectTeam team : list) {
             if (team.getCampus() == null || team.getNiveau() == null || team.getGroupe() == null || team.getProjectTitle() == null) {
                 fillInfo(team, team.getCreatedBy(), token);
@@ -151,7 +152,7 @@ public class ProjectTeamService {
                 members.save(new ProjectTeamMember(team.getId(), projectId, userId));
             }
             members.flush();
-            syncProjectAssigned(projectId, token);
+            syncProjectProgress(projectId, token);
             return toDto(team, new ArrayList<>(wanted));
         } catch (DataIntegrityViolationException e) {
             log.warn("Création du groupe « {} » refusée par la base : {}", name, e.getMostSpecificCause().getMessage());
@@ -249,6 +250,7 @@ public class ProjectTeamService {
         teamTasks.saveAll(rows);
         team.setGithubUrl(github);
         teams.save(team);
+        syncProjectProgress(projectId, token);
         return toDto(team, memberIds);
     }
 
@@ -307,7 +309,7 @@ public class ProjectTeamService {
      * (mini_done) : à la prochaine visite on affiche directement la liste.
      */
     @Transactional
-    public MyTasksDto saveMiniTasks(UUID projectId, UUID teamId, UUID me, MiniTasksRequest request) {
+    public MyTasksDto saveMiniTasks(UUID projectId, UUID teamId, UUID me, MiniTasksRequest request, String token) {
         requireMemberTeam(projectId, teamId, me);
         List<TeamTask> mine = teamTasks.findByTeamIdAndUserIdOrderByPositionAsc(teamId, me);
         if (mine.isEmpty()) {
@@ -363,6 +365,7 @@ public class ProjectTeamService {
         }
         miniTasks.saveAll(rows);
         teamTasks.saveAll(mine);
+        syncProjectProgress(projectId, token);
         return buildMine(teamId, me, mine);
     }
 
@@ -371,7 +374,7 @@ public class ProjectTeamService {
      * elle ne peut plus repasser à EN_COURS ni à PAS_ENCORE (vérifié ici, pas seulement dans l'interface).
      */
     @Transactional
-    public MyTasksDto.Mini updateMiniStatus(UUID projectId, UUID teamId, UUID me, Long miniId, String requested) {
+    public MyTasksDto.Mini updateMiniStatus(UUID projectId, UUID teamId, UUID me, Long miniId, String requested, String token) {
         requireMemberTeam(projectId, teamId, me);
         String status = requested == null ? "" : requested.trim().toUpperCase(Locale.ROOT);
         if (!status.equals(TeamMiniTask.STATUS_TODO) && !status.equals(TeamMiniTask.STATUS_DOING) && !status.equals(TeamMiniTask.STATUS_DONE)) {
@@ -389,12 +392,13 @@ public class ProjectTeamService {
             mini.setStatusAt(OffsetDateTime.now());
         }
         miniTasks.save(mini);
+        syncProjectProgress(projectId, token);
         return new MyTasksDto.Mini(mini.getId(), mini.getTitle(), mini.getStatus());
     }
 
     /** Statut d'une de mes tâches SANS mini-tâche (mêmes règles : « Fini » est définitif). */
     @Transactional
-    public MyTasksDto updateTaskStatus(UUID projectId, UUID teamId, UUID me, String title, String requested) {
+    public MyTasksDto updateTaskStatus(UUID projectId, UUID teamId, UUID me, String title, String requested, String token) {
         requireMemberTeam(projectId, teamId, me);
         String status = requested == null ? "" : requested.trim().toUpperCase(Locale.ROOT);
         if (!status.equals(TeamMiniTask.STATUS_TODO) && !status.equals(TeamMiniTask.STATUS_DOING) && !status.equals(TeamMiniTask.STATUS_DONE)) {
@@ -413,6 +417,7 @@ public class ProjectTeamService {
             task.changeStatus(status);
             teamTasks.save(task);
         }
+        syncProjectProgress(projectId, token);
         return buildMine(teamId, me, mine);
     }
 
@@ -522,7 +527,7 @@ public class ProjectTeamService {
 
     /** Suppression par le leader ou par celui qui a créé le groupe. */
     @Transactional
-    public void delete(UUID projectId, UUID teamId, UUID me) {
+    public void delete(UUID projectId, UUID teamId, UUID me, String token) {
         ProjectTeam team = teams.findById(teamId)
                 .filter(t -> t.getProjectId().equals(projectId))
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Groupe introuvable."));
@@ -534,6 +539,8 @@ public class ProjectTeamService {
         teamTasks.deleteByTeamId(teamId);
         milestoneProgress.deleteByTeamId(teamId);
         teams.delete(team);
+        teams.flush();
+        syncProjectProgress(projectId, token);
     }
 
     /** Professor removal is allowed only after prof-service confirms ownership using the same JWT. */
@@ -548,6 +555,8 @@ public class ProjectTeamService {
             milestoneProgress.deleteByTeamId(team.getId());
             teams.delete(team);
         });
+        teams.flush();
+        syncProjectProgress(projectId, token);
     }
 
     @Transactional
@@ -562,33 +571,66 @@ public class ProjectTeamService {
         milestoneProgress.deleteByTeamId(team.getId());
         teams.delete(team);
         teams.flush();
-        if (teams.findByProjectIdOrderByCreatedAtAsc(projectId).isEmpty()) {
-            syncProjectPublishedIfIdle(projectId, token);
-        }
+        syncProjectProgress(projectId, token);
     }
 
-    private void syncProjectAssigned(UUID projectId, String token) {
+    private void syncProjectProgress(UUID projectId, String token) {
         if (token == null || token.isBlank()) return;
+        purgeOrphanMembers(projectId);
+        purgeEmptyTeams(projectId);
+        List<ProjectTeam> projectTeams = teams.findByProjectIdOrderByCreatedAtAsc(projectId);
+        List<UUID> milestoneIds = projectMilestoneIds(projectId, token);
+        int completedTeams = (int) projectTeams.stream().filter(team -> isTeamComplete(team.getId(), milestoneIds)).count();
         HttpHeaders headers = new HttpHeaders();
         headers.setBearerAuth(token);
         try {
-            restTemplate.exchange(professorServiceUrl + "/api/v1/projects/{projectId}/mark-assigned",
-                    HttpMethod.POST, new HttpEntity<>(headers), Void.class, projectId);
+            TeamProjectProgressRequest body = new TeamProjectProgressRequest(projectTeams.size(), completedTeams);
+            restTemplate.exchange(professorServiceUrl + "/api/v1/projects/{projectId}/team-progress",
+                    HttpMethod.POST, new HttpEntity<>(body, headers), Void.class, projectId);
         } catch (Exception ex) {
-            log.warn("Impossible de passer le projet {} à ASSIGNED : {}", projectId, ex.getMessage());
+            log.warn("Impossible de synchroniser l'état du projet {} : {}", projectId, ex.getMessage());
         }
     }
 
-    private void syncProjectPublishedIfIdle(UUID projectId, String token) {
-        if (token == null || token.isBlank()) return;
+    private boolean isTeamComplete(UUID teamId, List<UUID> milestoneIds) {
+        if (!milestoneIds.isEmpty()) {
+            Map<UUID, String> progress = milestoneProgress.findByTeamId(teamId).stream()
+                    .collect(Collectors.toMap(TeamMilestoneProgress::getMilestoneId, TeamMilestoneProgress::getStatus, (a, b) -> b));
+            return milestoneIds.stream().allMatch(id -> TeamMilestoneProgress.COMPLETED.equals(progress.get(id)));
+        }
+        List<TeamTask> tasks = teamTasks.findByTeamIdOrderByPositionAsc(teamId);
+        if (tasks.isEmpty()) return false;
+        List<TeamMiniTask> minis = miniTasks.findByTeamIdOrderByPositionAsc(teamId);
+        Map<String, List<TeamMiniTask>> minisByTask = minis.stream().collect(Collectors.groupingBy(TeamMiniTask::getTaskTitle));
+        return tasks.stream().allMatch(task -> {
+            List<TeamMiniTask> subtasks = minisByTask.getOrDefault(task.getTitle(), List.of()).stream()
+                    .filter(mini -> mini.getUserId().equals(task.getUserId())).toList();
+            return subtasks.isEmpty() ? TeamMiniTask.STATUS_DONE.equals(task.getStatus())
+                    : subtasks.stream().allMatch(mini -> TeamMiniTask.STATUS_DONE.equals(mini.getStatus()));
+        });
+    }
+
+    private List<UUID> projectMilestoneIds(UUID projectId, String token) {
         HttpHeaders headers = new HttpHeaders();
         headers.setBearerAuth(token);
+        HttpEntity<Void> entity = new HttpEntity<>(headers);
         try {
-            restTemplate.exchange(professorServiceUrl + "/api/v1/projects/{projectId}/mark-published-if-idle",
-                    HttpMethod.POST, new HttpEntity<>(headers), Void.class, projectId);
+            List<Map<String, Object>> projects = restTemplate.exchange(professorServiceUrl + "/api/v1/projects/published",
+                    HttpMethod.GET, entity, new ParameterizedTypeReference<List<Map<String, Object>>>() {}).getBody();
+            if (projects == null) return List.of();
+            for (Map<String, Object> project : projects) {
+                if (!projectId.toString().equalsIgnoreCase(String.valueOf(project.get("id")))) continue;
+                Object raw = project.get("milestones");
+                if (!(raw instanceof List<?> values)) return List.of();
+                return values.stream().filter(Map.class::isInstance).map(Map.class::cast)
+                        .map(value -> value.get("id")).filter(Objects::nonNull).map(String::valueOf)
+                        .map(value -> { try { return UUID.fromString(value); } catch (IllegalArgumentException ex) { return null; } })
+                        .filter(Objects::nonNull).toList();
+            }
         } catch (Exception ex) {
-            log.warn("Impossible de repasser le projet {} à PUBLISHED : {}", projectId, ex.getMessage());
+            log.warn("Impossible de charger les étapes du projet {} : {}", projectId, ex.getMessage());
         }
+        return List.of();
     }
 
     /** Met à jour le statut d'un jalon pour un groupe (membre de l'équipe ou professeur propriétaire du projet). */
@@ -619,6 +661,7 @@ public class ProjectTeamService {
             row.setStatus(status);
             milestoneProgress.save(row);
         }
+        syncProjectProgress(projectId, token);
         List<UUID> memberIds = members.findByTeamId(teamId).stream().map(ProjectTeamMember::getUserId).toList();
         return toDto(team, memberIds, "PROFESSOR".equals(role) ? taskProgress(teamId) : null);
     }
@@ -659,6 +702,17 @@ public class ProjectTeamService {
             members.deleteAll(orphans);
             members.flush();
         }
+    }
+
+    private void purgeEmptyTeams(UUID projectId) {
+        for (ProjectTeam team : teams.findByProjectIdOrderByCreatedAtAsc(projectId)) {
+            if (!members.findByTeamId(team.getId()).isEmpty()) continue;
+            miniTasks.deleteByTeamId(team.getId());
+            teamTasks.deleteByTeamId(team.getId());
+            milestoneProgress.deleteByTeamId(team.getId());
+            teams.delete(team);
+        }
+        teams.flush();
     }
 
     private void verifyOwnership(UUID projectId, String token) {

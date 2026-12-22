@@ -2,6 +2,7 @@ package com.smartcollab.prof.service;
 
 import com.smartcollab.prof.dto.ProjectDto;
 import com.smartcollab.prof.dto.ProjectRequest;
+import com.smartcollab.prof.dto.TeamProjectProgressRequest;
 import com.smartcollab.prof.model.ApplicationStatus;
 import com.smartcollab.prof.model.Project;
 import com.smartcollab.prof.model.ProjectStatus;
@@ -11,9 +12,16 @@ import com.smartcollab.prof.repository.ProjectApplicationRepository;
 import com.smartcollab.prof.repository.ProjectRepository;
 import com.smartcollab.prof.repository.ProjectVisitRepository;
 import org.springframework.http.HttpStatus;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.http.HttpEntity;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.HttpMethod;
+import org.springframework.web.client.RestTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
+import jakarta.persistence.EntityManager;
+import jakarta.persistence.PersistenceContext;
 
 import java.util.List;
 import java.util.UUID;
@@ -28,6 +36,11 @@ public class ProjectService {
     private final ProjectRepository projects;
     private final ProjectVisitRepository visits;
     private final ProjectApplicationRepository applications;
+    private final RestTemplate restTemplate = new RestTemplate();
+    @Value("${services.student-service.url:http://localhost:8086}")
+    private String studentServiceUrl;
+    @PersistenceContext
+    private EntityManager entityManager;
 
     public ProjectService(ProjectRepository projects, ProjectVisitRepository visits, ProjectApplicationRepository applications) {
         this.projects = projects;
@@ -37,6 +50,26 @@ public class ProjectService {
 
     @Transactional(readOnly = true)
     public List<ProjectDto> mine(UUID professorId) {
+        return projects.findByProfessorIdOrderByCreatedAtDesc(professorId).stream().map(this::toDto).toList();
+    }
+
+    /** Reconcile statuses with student-service so direct team deletions are reflected on dashboard refresh. */
+    @Transactional(readOnly = true)
+    public List<ProjectDto> mine(UUID professorId, String token) {
+        if (token != null && !token.isBlank()) {
+            List<UUID> ids = projects.findByProfessorIdOrderByCreatedAtDesc(professorId).stream().map(Project::getId).toList();
+            HttpHeaders headers = new HttpHeaders();
+            headers.setBearerAuth(token);
+            for (UUID id : ids) {
+                try {
+                    restTemplate.exchange(studentServiceUrl + "/api/v1/students/projects/{projectId}/teams",
+                            HttpMethod.GET, new HttpEntity<>(headers), List.class, id);
+                } catch (Exception ex) {
+                    // Project listing stays available if student-service is temporarily offline.
+                }
+            }
+            entityManager.clear();
+        }
         return projects.findByProfessorIdOrderByCreatedAtDesc(professorId).stream().map(this::toDto).toList();
     }
 
@@ -64,6 +97,22 @@ public class ProjectService {
         if (p.getStatus() == ProjectStatus.ASSIGNED
                 && applications.countByProjectIdAndStatus(id, ApplicationStatus.APPROVED) == 0) {
             p.setStatus(ProjectStatus.PUBLISHED);
+            p = projects.save(p);
+        }
+        return toDto(p);
+    }
+
+    /** Derive the project state from the live teams maintained by student-service. */
+    public ProjectDto syncTeamProgress(UUID id, TeamProjectProgressRequest request) {
+        Project p = projects.findById(id)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Projet introuvable."));
+        if (p.getStatus() == ProjectStatus.DRAFT || p.getStatus() == ProjectStatus.ARCHIVED) return toDto(p);
+        int active = request == null ? 0 : Math.max(0, request.activeTeams());
+        int completed = request == null ? 0 : Math.max(0, request.completedTeams());
+        ProjectStatus next = active == 0 ? ProjectStatus.PUBLISHED
+                : completed >= active ? ProjectStatus.COMPLETED : ProjectStatus.ASSIGNED;
+        if (p.getStatus() != next) {
+            p.setStatus(next);
             p = projects.save(p);
         }
         return toDto(p);

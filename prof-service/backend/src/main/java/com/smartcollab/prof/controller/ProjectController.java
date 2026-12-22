@@ -8,6 +8,7 @@ import com.smartcollab.prof.dto.ApplicationDecisionRequest;
 import com.smartcollab.prof.dto.ApplicationDto;
 import com.smartcollab.prof.dto.MilestoneProgressRequest;
 import com.smartcollab.prof.dto.ProjectVisitDto;
+import com.smartcollab.prof.dto.TeamProjectProgressRequest;
 import com.smartcollab.prof.service.ApplicationService;
 import com.smartcollab.prof.security.AuthenticatedUser;
 import com.smartcollab.prof.service.ProjectService;
@@ -51,8 +52,8 @@ public class ProjectController {
 
     @GetMapping("/mine")
     @PreAuthorize("hasRole('PROFESSOR')")
-    public List<ProjectDto> mine(@AuthenticationPrincipal AuthenticatedUser me) {
-        return service.mine(me.userId());
+    public List<ProjectDto> mine(@AuthenticationPrincipal AuthenticatedUser me, Authentication authentication) {
+        return service.mine(me.userId(), (String) authentication.getCredentials());
     }
 
     /** Projets visibles par tout utilisateur connecté (les étudiants y piocheront). */
@@ -108,6 +109,12 @@ public class ProjectController {
     @PreAuthorize("hasRole('PROFESSOR')")
     public ProjectDto markPublishedIfIdle(@AuthenticationPrincipal AuthenticatedUser me, @PathVariable UUID id) {
         return service.markPublishedIfIdle(me.userId(), id);
+    }
+
+    @PostMapping("/{id}/team-progress")
+    @PreAuthorize("hasAnyRole('STUDENT', 'PROFESSOR')")
+    public ProjectDto syncTeamProgress(@PathVariable UUID id, @RequestBody TeamProjectProgressRequest request) {
+        return service.syncTeamProgress(id, request);
     }
 
     @DeleteMapping("/{id}")
