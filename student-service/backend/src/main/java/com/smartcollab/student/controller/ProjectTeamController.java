@@ -4,7 +4,9 @@ import com.smartcollab.student.dto.GithubLinkDto;
 import com.smartcollab.student.dto.MiniStatusRequest;
 import com.smartcollab.student.dto.MiniTasksRequest;
 import com.smartcollab.student.dto.MyTasksDto;
+import com.smartcollab.student.dto.ProjectActivityDto;
 import com.smartcollab.student.dto.ProjectTeamDto;
+import com.smartcollab.student.dto.TaskStatusRequest;
 import com.smartcollab.student.dto.ProjectTeamRequest;
 import com.smartcollab.student.dto.TeamSetupRequest;
 import com.smartcollab.student.dto.TeamTaskDto;
@@ -112,6 +114,23 @@ public class ProjectTeamController {
                                             @AuthenticationPrincipal AuthenticatedUser me,
                                             @RequestBody MiniStatusRequest body) {
         return service.updateMiniStatus(projectId, teamId, me.userId(), miniId, body == null ? null : body.status());
+    }
+
+    /** Statut d'une de mes tâches sans mini-tâche. */
+    @PutMapping("/{teamId}/tasks/me/status")
+    @PreAuthorize("hasRole('STUDENT')")
+    public MyTasksDto updateTaskStatus(@PathVariable UUID projectId, @PathVariable UUID teamId,
+                                       @AuthenticationPrincipal AuthenticatedUser me,
+                                       @RequestBody TaskStatusRequest body) {
+        return service.updateTaskStatus(projectId, teamId, me.userId(), body.title(), body.status());
+    }
+
+    /** Avancement du groupe et activité de ses membres. */
+    @GetMapping("/{teamId}/activity")
+    @PreAuthorize("hasRole('STUDENT')")
+    public ProjectActivityDto activity(@PathVariable UUID projectId, @PathVariable UUID teamId,
+                                       @AuthenticationPrincipal AuthenticatedUser me) {
+        return service.activity(projectId, teamId, me.userId());
     }
 
     @DeleteMapping("/{teamId}")

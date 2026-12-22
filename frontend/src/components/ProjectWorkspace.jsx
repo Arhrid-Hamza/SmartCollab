@@ -7,6 +7,8 @@ import { useAuth } from '../context/AuthContext';
 import ContextMeter from './ContextMeter';
 import TasksFlow from './TasksFlow';
 import ProjectPins from './ProjectPins';
+import useUnread from '../services/useUnread';
+import useActivity, { useUnseenActivity } from '../services/useActivity';
 import ProjectSidePanel from './ProjectSidePanel';
 import WaveBackground from './WaveBackground';
 import { colorFor } from '../utils/memberColors';
@@ -15,11 +17,8 @@ import appLogo from '../assets/emsicollab-logo.png';
 /**
  * Zone de travail du projet, identique pour le leader et pour les membres du groupe.
  * En haut au centre : « État d'avancement du projet » (tout le groupe), avec une ligne par membre.
- * Pour l'instant tout est à 0 % : le calcul de l'avancement sera branché plus tard (voir `progressOf`).
+ * L'avancement vient des tâches terminées (voir `useActivity`).
  */
-
-// Avancement (en %) de chaque étudiant : à brancher sur la logique de calcul plus tard.
-const progressOf = () => 0;
 
 // Cartes noires dégradées vers le gris, même teinte de base que la carte d'avancement (#19191b)
 const CARD = {
@@ -79,6 +78,7 @@ const ProjectWorkspace = ({ project, hue = 152 }) => {
 
   const [members, setMembers] = useState(null);
   const [teamId, setTeamId] = useState(null);
+  const [leaderId, setLeaderId] = useState(null);
   const [panel, setPanel] = useState(null); // raccourci du Pin Cluster ouvert (menu à droite)
   const [cardsDone, setCardsDone] = useState(false); // les cartes ont fini leur animation : le Pin Cluster peut apparaître
   const [prof, setProf] = useState(null);
@@ -128,12 +128,18 @@ const ProjectWorkspace = ({ project, hue = 152 }) => {
       try {
         const teams = await api.get(`/students/projects/${project.id}/teams`);
         const mine = (teams.data || []).find((t) => (t.memberIds || []).includes(user?.id));
-        if (alive) setTeamId(mine?.id || null);
+        if (alive) {
+          setTeamId(mine?.id || null);
+          setLeaderId(mine?.leaderId || null);
+        }
         const ids = mine?.memberIds || [user?.id];
-        const mates = await api.get('/users/me/classmates').catch(() => ({ data: [] }));
+        const [mates, me] = await Promise.all([
+          api.get('/users/me/classmates').catch(() => ({ data: [] })),
+          api.get('/users/me').catch(() => ({ data: null })), // ma photo de profil
+        ]);
         const byId = new Map((mates.data || []).map((c) => [c.id, c]));
         const list = ids
-          .map((id) => (id === user?.id ? { id, firstName: user.firstName, lastName: user.lastName } : byId.get(id)))
+          .map((id) => (id === user?.id ? { id, firstName: user.firstName, lastName: user.lastName, avatarUrl: me.data?.avatarUrl } : byId.get(id)))
           .filter(Boolean)
           .sort((a, b) => (b.id === mine?.leaderId) - (a.id === mine?.leaderId)); // le leader en premier
         if (alive) setMembers(list);
@@ -145,6 +151,13 @@ const ProjectWorkspace = ({ project, hue = 152 }) => {
       alive = false;
     };
   }, [project.id, user?.id]);
+
+  // Notifications des deux discussions (l'IA n'envoie pas encore de messages)
+  const chat = { projectId: project.id, teamId, userId: user?.id };
+  const badges = {
+    'groupe-message': useUnread({ ...chat, channel: 'group', open: panel === 'groupe-message' }),
+    prof: useUnread({ ...chat, channel: 'prof', open: panel === 'prof' }),
+  };
 
   // Professeur du projet (photo + nom)
   useEffect(() => {
@@ -162,7 +175,10 @@ const ProjectWorkspace = ({ project, hue = 152 }) => {
     };
   }, [project.id, project.professorId]);
 
-  const items = (members || []).map((m) => ({ label: nameOf(m), tokens: progressOf(m), color: colorFor(m.id) }));
+  const activity = useActivity(project.id, teamId);
+  badges.statistiques = useUnseenActivity(activity, { userId: user?.id, teamId, open: panel === 'statistiques' });
+  const percentOf = (id) => (activity && activity.members.find((m) => m.userId === id)?.percent) || 0;
+  const items = (members || []).map((m) => ({ label: nameOf(m), tokens: percentOf(m.id), color: colorFor(m.id) }));
 
   const ready = !!members && !!offset;
   // même apparition que la carte d'avancement : fondu + zoom depuis le centre, tout en même temps
@@ -271,9 +287,9 @@ const ProjectWorkspace = ({ project, hue = 152 }) => {
           </motion.section>
         )}
       </div>
-      <AnimatePresence>{cardsDone && !panel && <ProjectPins key="pins" onSelect={setPanel} hue={hue} />}</AnimatePresence>
+      <AnimatePresence>{cardsDone && !panel && <ProjectPins key="pins" onSelect={setPanel} hue={hue} badges={badges} />}</AnimatePresence>
       <AnimatePresence>
-        {panel && <ProjectSidePanel key="panel" id={panel} project={project} teamId={teamId} hue={hue} onChange={setPanel} onClose={() => setPanel(null)} />}
+        {panel && <ProjectSidePanel key="panel" id={panel} project={project} teamId={teamId} isLeader={!!leaderId && leaderId === user?.id} hue={hue} badges={badges} activity={activity} members={members} onChange={setPanel} onClose={() => setPanel(null)} />}
       </AnimatePresence>
       {createPortal(<WaveBackground hue={hue} />, document.body)}
     </div>

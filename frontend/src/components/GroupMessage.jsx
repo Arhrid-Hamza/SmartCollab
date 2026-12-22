@@ -2,7 +2,8 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
 import { FileText, MessagesSquare, Paperclip, Send, X } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
-import { connectChat, downloadAttachment, fetchHistory, sendAttachment } from '../services/chatService';
+import MessageMenu from './MessageMenu';
+import { connectChat, deleteMessage, downloadAttachment, editMessage, fetchHistory, sendAttachment } from '../services/chatService';
 import { colorFor } from '../utils/memberColors';
 
 const MAX_BYTES = 10 * 1024 * 1024; // 10 Mo
@@ -24,14 +25,18 @@ const looksLikeAllowedFile = async (file) => {
 };
 
 /**
- * Discussion du groupe (menu « Groupe message ») : historique (REST), messages en direct (WebSocket) et barre de saisie.
+ * Discussion (menus « Groupe message » et « Prof ») : historique (REST), messages en direct (WebSocket) et barre de saisie.
+ * channel : 'group' ou 'prof'. canWrite = false : lecture seule (membres non leaders dans la discussion avec le professeur).
+ * accent : couleur de la discussion (bulles, bouton d'envoi, état vide).
  */
-const GroupMessage = ({ projectId, teamId }) => {
+const GroupMessage = ({ projectId, teamId, channel = 'group', canWrite = true, accent = '#2fd4a0', emptyHint = 'Écrivez le premier message du groupe.' }) => {
+  const tint = (percent) => `color-mix(in srgb, ${accent} ${percent}%, transparent)`;
   const { user } = useAuth();
   const [text, setText] = useState('');
   const [file, setFile] = useState(null);
   const [error, setError] = useState('');
   const [sending, setSending] = useState(false);
+  const [editing, setEditing] = useState(null); // { id, text } du message en cours de modification
   const [messages, setMessages] = useState([]);
   const [online, setOnline] = useState(false);
   const fileRef = useRef(null);
@@ -97,7 +102,7 @@ const GroupMessage = ({ projectId, teamId }) => {
     if (!projectId || !teamId) return undefined;
     let alive = true;
     const loadHistory = () =>
-      fetchHistory(projectId, teamId)
+      fetchHistory(projectId, teamId, channel)
         .then((list) => alive && addMessages(list))
         .catch((err) => alive && setError(err?.response?.data?.message || "L'historique n'a pas pu être chargé."));
 
@@ -105,6 +110,7 @@ const GroupMessage = ({ projectId, teamId }) => {
     chatRef.current = connectChat({
       projectId,
       teamId,
+      channel,
       onMessage: (m) => {
         if (!alive) return;
         removeTyper(m.senderId);
@@ -126,13 +132,31 @@ const GroupMessage = ({ projectId, teamId }) => {
       chatRef.current?.disconnect();
       chatRef.current = null;
     };
-  }, [projectId, teamId, addMessages, handleTyping, removeTyper]);
+  }, [projectId, teamId, channel, addMessages, handleTyping, removeTyper]);
 
   useEffect(() => {
     endRef.current?.scrollIntoView({ behavior: 'smooth', block: 'end' });
   }, [messages.length, Object.keys(typers).length]);
 
   const download = (attachment) => downloadAttachment(attachment).catch(() => setError("Le fichier n'a pas pu être téléchargé."));
+
+  // Modification / suppression : la réponse (et le WebSocket) remplacent le message de même id
+  const change = async (request, fallback) => {
+    setError('');
+    try {
+      addMessages([await request]);
+      return true;
+    } catch (err) {
+      setError(err?.response?.data?.message || fallback);
+      return false;
+    }
+  };
+  const remove = (m) => change(deleteMessage(projectId, teamId, channel, m.id), "Le message n'a pas pu être supprimé.");
+  const saveEdit = async (event) => {
+    event.preventDefault();
+    const { id, text: value } = editing;
+    if (await change(editMessage(projectId, teamId, channel, id, value.trim()), "Le message n'a pas pu être modifié.")) setEditing(null);
+  };
 
   const pickFile = async (event) => {
     const chosen = event.target.files?.[0];
@@ -160,7 +184,7 @@ const GroupMessage = ({ projectId, teamId }) => {
     setError('');
     try {
       const saved = file
-        ? await sendAttachment(projectId, teamId, file, text.trim())
+        ? await sendAttachment(projectId, teamId, file, text.trim(), channel)
         : await chatRef.current?.send(text.trim());
       if (saved) addMessages([saved]);
       setText('');
@@ -179,11 +203,11 @@ const GroupMessage = ({ projectId, teamId }) => {
         {messages.length === 0 ? (
           // état vide : icône + texte, centrés dans la page
           <div className="flex flex-1 flex-col items-center justify-center gap-3 text-center">
-            <span className="flex h-14 w-14 items-center justify-center rounded-full" style={{ background: 'rgba(47,212,160,0.14)', border: '1px solid rgba(47,212,160,0.3)' }}>
-              <MessagesSquare className="h-7 w-7" style={{ color: '#2fd4a0' }} strokeWidth={1.8} />
+            <span className="flex h-14 w-14 items-center justify-center rounded-full" style={{ background: tint(14), border: `1px solid ${tint(30)}` }}>
+              <MessagesSquare className="h-7 w-7" style={{ color: accent }} strokeWidth={1.8} />
             </span>
             <p className="m-0 text-sm font-semibold text-white/80">Aucun message pour le moment</p>
-            <p className="m-0 max-w-[260px] text-xs leading-relaxed text-white/45">Écrivez le premier message du groupe.</p>
+            <p className="m-0 max-w-[260px] text-xs leading-relaxed text-white/45">{emptyHint}</p>
           </div>
         ) : (
           <ul className="m-0 flex list-none flex-col gap-3 p-0">
@@ -196,19 +220,53 @@ const GroupMessage = ({ projectId, teamId }) => {
                     initial={{ opacity: 0, y: 12, scale: 0.97 }}
                     animate={{ opacity: 1, y: 0, scale: 1 }}
                     transition={{ duration: 0.25 }}
-                    className={`max-w-[85%] rounded-2xl px-4 py-2.5 ${mine ? 'self-end rounded-br-md' : 'self-start rounded-bl-md'}`}
+                    className={`flex max-w-[85%] items-start gap-1 ${mine ? 'self-end' : 'self-start'}`}
+                  >
+                    {mine && canWrite && !m.deleted && (
+                      <MessageMenu onEdit={() => setEditing({ id: m.id, text: m.content || '' })} onDelete={() => remove(m)} />
+                    )}
+                  <div
+                    className={`min-w-0 rounded-2xl px-4 py-2.5 ${mine ? 'rounded-br-md' : 'rounded-bl-md'}`}
                     style={
                       mine
-                        ? { background: 'rgba(47,212,160,0.16)', border: '1px solid rgba(47,212,160,0.3)' }
+                        ? { background: tint(16), border: `1px solid ${tint(30)}` }
                         : { background: 'rgba(255,255,255,0.07)', border: '1px solid rgba(255,255,255,0.12)' }
                     }
                   >
-                    {!mine && (
-                      <p className="m-0 mb-1 text-[11px] font-bold" style={{ color: colorFor(m.senderId) }}>
+                    {!mine && !m.deleted && (
+                      <p className="m-0 mb-1 text-[11px] font-bold" style={{ color: m.senderRole === 'PROFESSOR' ? accent : colorFor(m.senderId) }}>
                         {`${m.senderFirstName || ''} ${m.senderLastName || ''}`.trim() || 'Membre'}
+                        {m.senderRole === 'PROFESSOR' && ' (professeur)'}
                       </p>
                     )}
-                    {m.content && <p className="m-0 whitespace-pre-wrap break-words text-sm text-white">{m.content}</p>}
+                    {m.deleted && (
+                      <p className="m-0 text-sm italic text-white/55">
+                        {mine ? 'Vous avez supprimé un message' : `${`${m.senderFirstName || ''} ${m.senderLastName || ''}`.trim() || 'Un membre'} a supprimé un message`}
+                      </p>
+                    )}
+                    {editing?.id === m.id && !m.deleted ? (
+                      <form onSubmit={saveEdit} className="flex flex-col gap-2">
+                        <input
+                          autoFocus
+                          value={editing.text}
+                          maxLength={2000}
+                          aria-label="Modifier le message"
+                          onChange={(e) => setEditing({ id: m.id, text: e.target.value })}
+                          onKeyDown={(e) => {
+                            if (e.key !== 'Escape') return;
+                            e.stopPropagation();
+                            setEditing(null);
+                          }}
+                          className="w-72 max-w-full rounded-lg border border-white/25 bg-black/20 px-3 py-1.5 text-sm text-white outline-none focus:border-white/60"
+                        />
+                        <span className="flex justify-end gap-3 text-xs font-bold">
+                          <button type="button" onClick={() => setEditing(null)} className="text-white/60 hover:text-white">Annuler</button>
+                          <button type="submit" disabled={!editing.text.trim() && !m.attachment} className="disabled:opacity-40" style={{ color: accent }}>Enregistrer</button>
+                        </span>
+                      </form>
+                    ) : (
+                      m.content && <p className="m-0 whitespace-pre-wrap break-words text-sm text-white">{m.content}</p>
+                    )}
                     {m.attachment && (
                       <button
                         type="button"
@@ -220,7 +278,8 @@ const GroupMessage = ({ projectId, teamId }) => {
                         <span className="flex-shrink-0 text-white/45">{sizeLabel(m.attachment.size)}</span>
                       </button>
                     )}
-                    <p className="m-0 mt-1 text-right text-[10px] text-white/40">{timeLabel(new Date(m.createdAt))}</p>
+                    <p className="m-0 mt-1 text-right text-[10px] text-white/40">{m.edited && !m.deleted && 'modifié · '}{timeLabel(new Date(m.createdAt))}</p>
+                  </div>
                   </motion.li>
                 );
               })}
@@ -256,7 +315,14 @@ const GroupMessage = ({ projectId, teamId }) => {
         <div ref={endRef} />
       </div>
 
-      {/* barre de saisie */}
+      {/* barre de saisie (absente en lecture seule) */}
+      {!canWrite && (
+        <div className="flex-shrink-0 px-4 py-3 text-center text-xs text-white/55" style={{ borderTop: '1px solid rgba(255,255,255,0.09)' }}>
+          {error && <p role="alert" className="m-0 mb-1 text-red-300">{error}</p>}
+          Lecture seule : seul le leader du groupe peut écrire au professeur.
+        </div>
+      )}
+      {canWrite && (
       <form onSubmit={send} className="flex-shrink-0 px-4 pb-4 pt-3" style={{ borderTop: '1px solid rgba(255,255,255,0.09)', background: 'rgba(255,255,255,0.03)' }}>
         <AnimatePresence initial={false}>
           {file && (
@@ -309,13 +375,14 @@ const GroupMessage = ({ projectId, teamId }) => {
             type="submit"
             disabled={!canSend}
             className="inline-flex flex-shrink-0 items-center gap-2 rounded-full px-5 py-2.5 text-sm font-bold text-[#0e0e10] transition hover:brightness-110 disabled:cursor-not-allowed disabled:opacity-40"
-            style={{ background: '#77d5a5' }}
+            style={{ background: channel === 'prof' ? accent : '#77d5a5' }}
           >
             Envoi
             <Send className="h-4 w-4" />
           </button>
         </div>
       </form>
+      )}
     </div>
   );
 };

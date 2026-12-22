@@ -42,7 +42,7 @@ export const StudentDashboardPage = () => {
     [professors]
   );
 
-  // Couleur de chaque carte : tirée au hasard la première fois, puis mémorisée (elle ne change plus)
+  // Couleur de chaque carte : distribuée sur toute la liste (voir utils/cardColors.js)
   const hues = useMemo(() => assignCardHues(cards.map((c) => c.key)), [cards]);
 
   const shown = useMemo(() => {
@@ -54,7 +54,7 @@ export const StudentDashboardPage = () => {
   const open = (card) => {
     // On note l'ouverture (sans bloquer la navigation), puis on ouvre la page du module
     api.post('/students/me/visits', { professorId: card.professor.id, module: card.module }).catch(() => {});
-    navigate(`/modules/${card.professor.id}?module=${encodeURIComponent(card.module)}`);
+    navigate(`/modules/${card.professor.id}?module=${encodeURIComponent(card.module)}`, { state: { hue: hues[card.key] } });
   };
 
   return (

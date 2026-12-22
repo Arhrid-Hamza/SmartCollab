@@ -4,6 +4,8 @@ import com.smartcollab.chat.crypto.EncryptedTextConverter;
 import jakarta.persistence.Column;
 import jakarta.persistence.Convert;
 import jakarta.persistence.Entity;
+import jakarta.persistence.EnumType;
+import jakarta.persistence.Enumerated;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
@@ -41,6 +43,21 @@ public class ChatMessage {
     @JdbcTypeCode(SqlTypes.VARCHAR)
     @Column(name = "team_id", nullable = false, length = 36)
     private UUID teamId;
+
+    /** Les messages d'avant l'ajout de cette colonne sont ceux du groupe (valeur par défaut). */
+    @Enumerated(EnumType.STRING)
+    @Column(name = "channel", nullable = false, columnDefinition = "varchar(10) not null default 'GROUP'")
+    private ChatChannel channel = ChatChannel.GROUP;
+
+    @Column(name = "sender_role", length = 20)
+    private String senderRole;
+
+    @Column(name = "edited_at")
+    private OffsetDateTime editedAt;
+
+    /** Message supprimé par son auteur : la ligne reste (texte et fichier effacés) pour que tout le monde voie la suppression. */
+    @Column(name = "deleted_at")
+    private OffsetDateTime deletedAt;
 
     @JdbcTypeCode(SqlTypes.VARCHAR)
     @Column(name = "sender_id", nullable = false, length = 36)
@@ -91,6 +108,31 @@ public class ChatMessage {
         this.attachmentSize = size;
         this.attachmentKey = key;
     }
+
+    public void postedIn(ChatChannel channel, String senderRole) {
+        this.channel = channel;
+        this.senderRole = senderRole;
+    }
+
+    public ChatChannel getChannel() { return channel; }
+    public String getSenderRole() { return senderRole; }
+
+    public void edit(String content) {
+        this.content = content;
+        this.editedAt = OffsetDateTime.now();
+    }
+
+    public void erase() {
+        this.content = null;
+        this.attachmentName = null;
+        this.attachmentType = null;
+        this.attachmentSize = null;
+        this.attachmentKey = null;
+        this.deletedAt = OffsetDateTime.now();
+    }
+
+    public OffsetDateTime getEditedAt() { return editedAt; }
+    public OffsetDateTime getDeletedAt() { return deletedAt; }
 
     public boolean hasAttachment() {
         return attachmentKey != null;

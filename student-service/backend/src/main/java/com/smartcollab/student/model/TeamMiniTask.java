@@ -40,6 +40,10 @@ public class TeamMiniTask {
     @Column(name = "status", nullable = false, length = 20, columnDefinition = "varchar(20) not null default 'PAS_ENCORE'")
     private String status = STATUS_TODO;
 
+    /** Date du dernier changement de statut (null pour les anciennes lignes). */
+    @Column(name = "status_at")
+    private OffsetDateTime statusAt;
+
     @Column(name = "created_at", nullable = false)
     private OffsetDateTime createdAt;
 
@@ -67,4 +71,6 @@ public class TeamMiniTask {
     public int getPosition() { return position; }
     public String getStatus() { return status == null || status.isBlank() ? STATUS_TODO : status; }
     public void setStatus(String status) { this.status = status; }
+    public OffsetDateTime getStatusAt() { return statusAt; }
+    public void setStatusAt(OffsetDateTime statusAt) { this.statusAt = statusAt; }
 }

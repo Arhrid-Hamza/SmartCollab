@@ -37,7 +37,7 @@ export const PINS = pinsFor();
  * onSelect(id) : à brancher sur chaque raccourci ('prof', 'statistiques', 'groupe-message', 'groupe-call', 'ia').
  * Rendu dans document.body pour que « fixed » reste collé à l'écran même si un parent est animé (transform).
  */
-const ProjectPins = ({ onSelect, hue }) =>
+const ProjectPins = ({ onSelect, hue, badges = {} }) =>
   createPortal(
     <div className="fixed z-40" style={{ right: 116, bottom: 116 }}>
       {/* apparition : fondu + zoom depuis le point d'ancrage (monté seulement quand les cartes ont fini leur animation) */}
@@ -49,7 +49,7 @@ const ProjectPins = ({ onSelect, hue }) =>
         style={{ transformOrigin: '0 0' }}
       >
       <PinCluster
-        pins={pinsFor(hue)}
+        pins={pinsFor(hue).map((p) => ({ ...p, badge: badges[p.id] }))}
         selectable={false}
         onChange={(id) => onSelect?.(id)}
         radius={74}

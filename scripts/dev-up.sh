@@ -24,23 +24,23 @@ start_service() {
   printf '%-16s started; log: %s/%s.log\n' "$name" "$STATE_DIR" "$name"
 }
 
-printf 'Starting SmartCollab services. Ensure MySQL is running on localhost:3307.\n'
+printf 'Starting SmartCollab services. Ensure MySQL is running on localhost:3306.\n'
 
 start_service auth auth-service/backend \
-  env SPRING_DATASOURCE_URL='jdbc:mysql://localhost:3307/auth_db?useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=UTC&createDatabaseIfNotExist=true' \
-      SPRING_DATASOURCE_USERNAME=root SPRING_DATASOURCE_PASSWORD=rootpassword mvn spring-boot:run
+  env SPRING_DATASOURCE_URL='jdbc:mysql://localhost:3306/auth_db?useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=UTC&createDatabaseIfNotExist=true' \
+      SPRING_DATASOURCE_USERNAME=root SPRING_DATASOURCE_PASSWORD= mvn spring-boot:run
 start_service student student-service/backend \
-  env SPRING_DATASOURCE_URL='jdbc:mysql://localhost:3307/student_db?useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=UTC&createDatabaseIfNotExist=true' \
-      SPRING_DATASOURCE_USERNAME=root SPRING_DATASOURCE_PASSWORD=rootpassword mvn spring-boot:run
+  env SPRING_DATASOURCE_URL='jdbc:mysql://localhost:3306/student_db?useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=UTC&createDatabaseIfNotExist=true' \
+      SPRING_DATASOURCE_USERNAME=root SPRING_DATASOURCE_PASSWORD= mvn spring-boot:run
 start_service prof prof-service/backend \
-  env SPRING_DATASOURCE_URL='jdbc:mysql://localhost:3307/prof_db?useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=UTC&createDatabaseIfNotExist=true' \
-      SPRING_DATASOURCE_USERNAME=root SPRING_DATASOURCE_PASSWORD=rootpassword mvn spring-boot:run
+  env SPRING_DATASOURCE_URL='jdbc:mysql://localhost:3306/prof_db?useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=UTC&createDatabaseIfNotExist=true' \
+      SPRING_DATASOURCE_USERNAME=root SPRING_DATASOURCE_PASSWORD= mvn spring-boot:run
 start_service admin admin-service/backend \
-  env SPRING_DATASOURCE_URL='jdbc:mysql://localhost:3307/admin_db?useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=UTC&createDatabaseIfNotExist=true' \
-      SPRING_DATASOURCE_USERNAME=root SPRING_DATASOURCE_PASSWORD=rootpassword mvn spring-boot:run
+  env SPRING_DATASOURCE_URL='jdbc:mysql://localhost:3306/admin_db?useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=UTC&createDatabaseIfNotExist=true' \
+      SPRING_DATASOURCE_USERNAME=root SPRING_DATASOURCE_PASSWORD= mvn spring-boot:run
 start_service chat chat-service/backend \
-  env SPRING_DATASOURCE_URL='jdbc:mysql://localhost:3307/chat_db?useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=UTC&createDatabaseIfNotExist=true' \
-      SPRING_DATASOURCE_USERNAME=root SPRING_DATASOURCE_PASSWORD=rootpassword mvn spring-boot:run
+  env SPRING_DATASOURCE_URL='jdbc:mysql://localhost:3306/chat_db?useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=UTC&createDatabaseIfNotExist=true' \
+      SPRING_DATASOURCE_USERNAME=root SPRING_DATASOURCE_PASSWORD= mvn spring-boot:run
 start_service gateway gateway-service/backend mvn spring-boot:run
 
 start_service front frontend npm run dev

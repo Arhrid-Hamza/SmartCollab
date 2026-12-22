@@ -3,6 +3,8 @@ package com.smartcollab.student.service;
 import com.smartcollab.student.dto.MiniTasksRequest;
 import com.smartcollab.student.dto.MyTasksDto;
 import com.smartcollab.student.dto.ProjectTeamDto;
+import com.smartcollab.student.dto.ProjectActivityDto;
+import java.time.OffsetDateTime;
 import com.smartcollab.student.dto.ProjectTeamRequest;
 import com.smartcollab.student.dto.TeamSetupRequest;
 import com.smartcollab.student.dto.TeamTaskDto;
@@ -282,7 +284,7 @@ public class ProjectTeamService {
         }
         boolean done = !mine.isEmpty() && mine.stream().allMatch(TeamTask::isMiniDone);
         List<MyTasksDto.Item> items = mine.stream()
-                .map(t -> new MyTasksDto.Item(t.getTitle(), byTask.getOrDefault(t.getTitle(), List.of())))
+                .map(t -> new MyTasksDto.Item(t.getTitle(), byTask.getOrDefault(t.getTitle(), List.of()), t.getStatus()))
                 .toList();
         return new MyTasksDto(done, items);
     }
@@ -327,9 +329,9 @@ public class ProjectTeamService {
         }
 
         // statuts déjà enregistrés : une mini-tâche qui existe encore garde son statut
-        Map<String, String> oldStatus = new HashMap<>();
+        Map<String, TeamMiniTask> oldMinis = new HashMap<>();
         for (TeamMiniTask old : miniTasks.findByTeamIdAndUserIdOrderByPositionAsc(teamId, me)) {
-            oldStatus.put(old.getTaskTitle() + "||" + old.getTitle().toLowerCase(Locale.ROOT), old.getStatus());
+            oldMinis.put(old.getTaskTitle() + "||" + old.getTitle().toLowerCase(Locale.ROOT), old);
         }
         miniTasks.deleteByTeamIdAndUserId(teamId, me);
         miniTasks.flush();
@@ -338,8 +340,11 @@ public class ProjectTeamService {
             int position = 0;
             for (String title : clean.getOrDefault(task.getTitle(), List.of())) {
                 TeamMiniTask row = new TeamMiniTask(teamId, me, task.getTitle(), title, position++);
-                String kept = oldStatus.get(task.getTitle() + "||" + title.toLowerCase(Locale.ROOT));
-                if (kept != null) row.setStatus(kept);
+                TeamMiniTask kept = oldMinis.get(task.getTitle() + "||" + title.toLowerCase(Locale.ROOT));
+                if (kept != null) {
+                    row.setStatus(kept.getStatus());
+                    row.setStatusAt(kept.getStatusAt());
+                }
                 rows.add(row);
             }
             task.setMiniDone(true);
@@ -367,9 +372,81 @@ public class ProjectTeamService {
         if (current.equals(TeamMiniTask.STATUS_DONE) && !status.equals(TeamMiniTask.STATUS_DONE)) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "Cette mini-tâche est terminée : elle ne peut plus être modifiée.");
         }
-        mini.setStatus(status);
+        if (!current.equals(status)) {
+            mini.setStatus(status);
+            mini.setStatusAt(OffsetDateTime.now());
+        }
         miniTasks.save(mini);
         return new MyTasksDto.Mini(mini.getId(), mini.getTitle(), mini.getStatus());
+    }
+
+    /** Statut d'une de mes tâches SANS mini-tâche (mêmes règles : « Fini » est définitif). */
+    @Transactional
+    public MyTasksDto updateTaskStatus(UUID projectId, UUID teamId, UUID me, String title, String requested) {
+        requireMemberTeam(projectId, teamId, me);
+        String status = requested == null ? "" : requested.trim().toUpperCase(Locale.ROOT);
+        if (!status.equals(TeamMiniTask.STATUS_TODO) && !status.equals(TeamMiniTask.STATUS_DOING) && !status.equals(TeamMiniTask.STATUS_DONE)) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Statut invalide.");
+        }
+        List<TeamTask> mine = teamTasks.findByTeamIdAndUserIdOrderByPositionAsc(teamId, me);
+        TeamTask task = mine.stream().filter(t -> t.getTitle().equals(title)).findFirst()
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Tâche introuvable."));
+        if (miniTasks.findByTeamIdAndUserIdOrderByPositionAsc(teamId, me).stream().anyMatch(m -> m.getTaskTitle().equals(title))) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Cette tâche se suit par ses mini-tâches.");
+        }
+        if (task.getStatus().equals(TeamMiniTask.STATUS_DONE) && !status.equals(TeamMiniTask.STATUS_DONE)) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Cette tâche est terminée : elle ne peut plus être modifiée.");
+        }
+        if (!task.getStatus().equals(status)) {
+            task.changeStatus(status);
+            teamTasks.save(task);
+        }
+        return buildMine(teamId, me, mine);
+    }
+
+    /**
+     * Avancement du groupe : toutes les tâches attribuées pèsent le même poids. Une tâche avance selon la part de ses
+     * mini-tâches terminées ; sans mini-tâche, elle compte quand elle est elle-même « Fini ».
+     */
+    @Transactional(readOnly = true)
+    public ProjectActivityDto activity(UUID projectId, UUID teamId, UUID me) {
+        requireMemberTeam(projectId, teamId, me);
+        List<TeamTask> all = teamTasks.findByTeamIdOrderByPositionAsc(teamId);
+        Map<UUID, Double> done = new LinkedHashMap<>();
+        Map<UUID, Map<String, List<TeamMiniTask>>> minisByUser = new HashMap<>();
+        List<ProjectActivityDto.Event> events = new ArrayList<>();
+        for (TeamTask task : all) {
+            UUID user = task.getUserId();
+            List<TeamMiniTask> minis = minisByUser.computeIfAbsent(user, id -> miniTasks.findByTeamIdAndUserIdOrderByPositionAsc(teamId, id)
+                            .stream().collect(Collectors.groupingBy(TeamMiniTask::getTaskTitle)))
+                    .getOrDefault(task.getTitle(), List.of());
+            double progress;
+            if (minis.isEmpty()) {
+                progress = task.getStatus().equals(TeamMiniTask.STATUS_DONE) ? 1 : 0;
+                if (!task.getStatus().equals(TeamMiniTask.STATUS_TODO)) {
+                    events.add(new ProjectActivityDto.Event(user, task.getTitle(), task.getTitle(), task.getStatus(), task.getStatusAt()));
+                }
+            } else {
+                progress = (double) minis.stream().filter(m -> m.getStatus().equals(TeamMiniTask.STATUS_DONE)).count() / minis.size();
+                for (TeamMiniTask mini : minis) {
+                    if (mini.getStatus().equals(TeamMiniTask.STATUS_TODO)) continue;
+                    events.add(new ProjectActivityDto.Event(user, mini.getTitle(), task.getTitle(), mini.getStatus(), mini.getStatusAt()));
+                }
+            }
+            done.merge(user, progress, Double::sum);
+        }
+        // arrondi cumulé : la somme des parts affichées est exactement le total affiché
+        List<ProjectActivityDto.Member> parts = new ArrayList<>();
+        double sum = 0;
+        int previous = 0;
+        for (Map.Entry<UUID, Double> entry : done.entrySet()) {
+            sum += entry.getValue();
+            int current = (int) Math.round(100 * sum / all.size());
+            parts.add(new ProjectActivityDto.Member(entry.getKey(), current - previous));
+            previous = current;
+        }
+        events.sort(Comparator.comparing(ProjectActivityDto.Event::at, Comparator.nullsFirst(Comparator.naturalOrder())));
+        return new ProjectActivityDto(previous, parts, events);
     }
 
     /** Tâches définies par le professeur pour ce projet (en minuscules) ; vide si prof-service ne répond pas. */

@@ -1,37 +1,39 @@
+# Base de données d'EMSICollab, réglée comme XAMPP (MariaDB, localhost:3306, root sans mot de passe) :
+# les services démarrent sans rien changer, que la base vienne de Docker ou de XAMPP.
 services:
   emsicollab-mysql:
-    image: mysql:8.0
+    image: mariadb:10.11          # le même moteur que XAMPP / backup.sql (compatible MySQL)
     container_name: emsicollab-mysql
     environment:
-      MYSQL_ROOT_PASSWORD: rootpassword
-      MYSQL_DATABASE: emsicollab
+      MARIADB_ALLOW_EMPTY_ROOT_PASSWORD: "1"
     ports:
-      - "3307:3306"
+      - "127.0.0.1:${DB_PORT:-3306}:3306"   # visible seulement depuis ce PC (pas de mot de passe)
     volumes:
-      - ./init-sql/01-auth-mysql-init.sql:/docker-entrypoint-initdb.d/01-auth-mysql-init.sql:ro
-      - mysql-auth-data:/var/lib/mysql
+      - ./init-sql/01-auth-mysql-init.sql:/docker-entrypoint-initdb.d/01-databases.sql:ro
+      - ../backup.sql:/docker-entrypoint-initdb.d/02-data.sql:ro   # données, importées au 1er démarrage
+      - mariadb-data:/var/lib/mysql
     restart: unless-stopped
     healthcheck:
-      test: ["CMD", "mysqladmin", "ping", "-h", "localhost", "-u", "root", "-prootpassword"]
+      test: ["CMD", "healthcheck.sh", "--connect", "--innodb_initialized"]
       interval: 5s
       timeout: 5s
-      retries: 10
+      retries: 20
 
   emsicollab-phpmyadmin:
-    image: phpmyadmin/phpmyadmin:latest
+    image: phpmyadmin:5.2
     container_name: emsicollab-phpmyadmin
     environment:
       PMA_HOST: emsicollab-mysql
-      PMA_PORT: 3306
       PMA_USER: root
-      PMA_PASSWORD: rootpassword
       UPLOAD_LIMIT: 64M
+    volumes:
+      - ./phpmyadmin.config.php:/etc/phpmyadmin/config.user.inc.php:ro
     ports:
-      - "8085:80"
+      - "127.0.0.1:8085:80"
     depends_on:
       emsicollab-mysql:
         condition: service_healthy
     restart: unless-stopped
 
 volumes:
-  mysql-auth-data:
+  mariadb-data:

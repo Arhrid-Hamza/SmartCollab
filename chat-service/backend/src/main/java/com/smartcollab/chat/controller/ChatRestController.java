@@ -1,6 +1,7 @@
 package com.smartcollab.chat.controller;
 
 import com.smartcollab.chat.dto.ChatMessageDto;
+import com.smartcollab.chat.model.ChatChannel;
 import com.smartcollab.chat.dto.SendMessageRequest;
 import com.smartcollab.chat.security.AuthenticatedUser;
 import com.smartcollab.chat.service.ChatService;
@@ -13,7 +14,9 @@ import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
@@ -46,14 +49,14 @@ public class ChatRestController {
                                         @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) OffsetDateTime before,
                                         @RequestParam(defaultValue = "50") int limit,
                                         @AuthenticationPrincipal AuthenticatedUser me, Authentication auth) {
-        return chat.history(projectId, teamId, me, jwt(auth), before, limit);
+        return chat.history(ChatChannel.GROUP, projectId, teamId, me, jwt(auth), before, limit);
     }
 
     /** Envoi de secours en REST (si le WebSocket est coupé) : le message est quand même diffusé aux abonnés. */
     @PostMapping("/messages")
     public ChatMessageDto send(@PathVariable UUID projectId, @PathVariable UUID teamId, @RequestBody SendMessageRequest body,
                                @AuthenticationPrincipal AuthenticatedUser me, Authentication auth) {
-        return chat.sendText(projectId, teamId, me, jwt(auth), body == null ? null : body.content());
+        return chat.sendText(ChatChannel.GROUP, projectId, teamId, me, jwt(auth), body == null ? null : body.content());
     }
 
     /** Message avec fichier : multipart « file » (+ « text » facultatif). */
@@ -62,13 +65,26 @@ public class ChatRestController {
                                    @RequestPart("file") MultipartFile file,
                                    @RequestParam(value = "text", required = false) String text,
                                    @AuthenticationPrincipal AuthenticatedUser me, Authentication auth) {
-        return chat.sendFile(projectId, teamId, me, jwt(auth), text, file);
+        return chat.sendFile(ChatChannel.GROUP, projectId, teamId, me, jwt(auth), text, file);
+    }
+
+    @PutMapping("/messages/{messageId}")
+    public ChatMessageDto edit(@PathVariable UUID projectId, @PathVariable UUID teamId, @PathVariable UUID messageId,
+                               @RequestBody SendMessageRequest body,
+                               @AuthenticationPrincipal AuthenticatedUser me, Authentication auth) {
+        return chat.edit(ChatChannel.GROUP, projectId, teamId, messageId, me, jwt(auth), body == null ? null : body.content());
+    }
+
+    @DeleteMapping("/messages/{messageId}")
+    public ChatMessageDto delete(@PathVariable UUID projectId, @PathVariable UUID teamId, @PathVariable UUID messageId,
+                                 @AuthenticationPrincipal AuthenticatedUser me, Authentication auth) {
+        return chat.delete(ChatChannel.GROUP, projectId, teamId, messageId, me, jwt(auth));
     }
 
     @GetMapping("/messages/{messageId}/attachment")
     public ResponseEntity<Resource> download(@PathVariable UUID projectId, @PathVariable UUID teamId, @PathVariable UUID messageId,
                                              @AuthenticationPrincipal AuthenticatedUser me, Authentication auth) {
-        ChatService.Download file = chat.attachment(projectId, teamId, messageId, me, jwt(auth));
+        ChatService.Download file = chat.attachment(ChatChannel.GROUP, projectId, teamId, messageId, me, jwt(auth));
         return ResponseEntity.ok()
                 .contentType(MediaType.parseMediaType(file.type()))
                 .header(HttpHeaders.CONTENT_DISPOSITION, ContentDisposition.attachment().filename(file.name(), StandardCharsets.UTF_8).build().toString())

@@ -134,3 +134,23 @@
   font-weight: 550;
   letter-spacing: -0.012em;
 }
+/* notification de messages non lus */
+.pin-disc {
+  position: relative;
+}
+.pin-badge {
+  position: absolute;
+  top: -5px;
+  right: -5px;
+  box-sizing: border-box;
+  min-width: 17px;
+  height: 17px;
+  border: 2px solid #19191b;
+  border-radius: 999px;
+  padding: 0 3px;
+  font-size: 10px;
+  font-weight: 700;
+  line-height: 13px;
+  text-align: center;
+  color: #171719;
+}

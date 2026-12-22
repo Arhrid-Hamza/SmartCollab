@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
+import { useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { BookOpen, Download, FileText, FlaskConical, FolderKanban } from 'lucide-react';
 import { Navbar } from '../components/Navbar';
 import { ModuleProjectsSection } from '../components/ModuleProjectsSection';
@@ -32,11 +32,23 @@ export const ModulePage = () => {
     return () => { alive = false; };
   }, [professorId, moduleName]);
   const current = SECTIONS.find((item) => item.key === section) || SECTIONS[0];
-  // Même teinte que la carte cliquée sur le tableau de bord (mémorisée dans le navigateur)
-  const hue = useMemo(() => {
-    const key = `${professorId}|${moduleName}`;
-    return assignCardHues([key])[key];
-  }, [professorId, moduleName]);
+  // Même teinte que la carte cliquée : transmise par le tableau de bord,
+  // sinon (lien direct) recalculée sur la même liste de cartes que lui
+  const passedHue = useLocation().state?.hue;
+  const [computedHue, setComputedHue] = useState();
+  useEffect(() => {
+    if (passedHue !== undefined) return undefined;
+    let alive = true;
+    setComputedHue(undefined);
+    api.get('/users/me/professors')
+      .then(({ data }) => {
+        const keys = data.flatMap((p) => p.modules.map((module) => `${p.id}|${module}`));
+        if (alive) setComputedHue(assignCardHues(keys)[`${professorId}|${moduleName}`]);
+      })
+      .catch(() => {});
+    return () => { alive = false; };
+  }, [passedHue, professorId, moduleName]);
+  const hue = passedHue ?? computedHue;
   const isProject = current.key === 'projet';
   const inProject = isProject && Boolean(openedProject);
   const changeSection = (key) => { setSection(key); setOpenedProject(null); };

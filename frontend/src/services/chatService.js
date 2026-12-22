@@ -4,7 +4,9 @@ import api, { API_ORIGIN } from '../api/client';
 // Chat de groupe : temps réel par WebSocket/STOMP, historique et fichiers par REST (tout passe par la gateway).
 const WS_URL = `${API_ORIGIN.replace(/^http/, 'ws')}/ws/chat`;
 
-const restPath = (projectId, teamId) => `/chat/projects/${projectId}/teams/${teamId}`;
+// channel : 'group' (entre étudiants) ou 'prof' (groupe ↔ professeur)
+const suffix = (channel) => (channel === 'prof' ? '/prof' : '');
+const restPath = (projectId, teamId, channel) => `/chat/projects/${projectId}/teams/${teamId}${suffix(channel)}`;
 const getToken = () => localStorage.getItem('emsicollab_token');
 
 const isExpired = (token) => {
@@ -17,15 +19,21 @@ const isExpired = (token) => {
 };
 
 /** Les 50 derniers messages (du plus ancien au plus récent). */
-export const fetchHistory = async (projectId, teamId) =>
-  (await api.get(`${restPath(projectId, teamId)}/messages`, { params: { limit: 50 } })).data;
+export const fetchHistory = async (projectId, teamId, channel) =>
+  (await api.get(`${restPath(projectId, teamId, channel)}/messages`, { params: { limit: 50 } })).data;
+
+/** Modifier / supprimer un de mes messages (le serveur diffuse la nouvelle version à tous). */
+export const editMessage = async (projectId, teamId, channel, id, content) =>
+  (await api.put(`${restPath(projectId, teamId, channel)}/messages/${id}`, { content })).data;
+export const deleteMessage = async (projectId, teamId, channel, id) =>
+  (await api.delete(`${restPath(projectId, teamId, channel)}/messages/${id}`)).data;
 
 /** Envoi d'un fichier PDF / Word (le serveur le diffuse ensuite à tout le groupe). */
-export const sendAttachment = async (projectId, teamId, file, text) => {
+export const sendAttachment = async (projectId, teamId, file, text, channel) => {
   const form = new FormData();
   form.append('file', file);
   if (text) form.append('text', text);
-  const res = await api.post(`${restPath(projectId, teamId)}/attachments`, form, {
+  const res = await api.post(`${restPath(projectId, teamId, channel)}/attachments`, form, {
     headers: { 'Content-Type': 'multipart/form-data' },
   });
   return res.data;
@@ -49,8 +57,8 @@ export const downloadAttachment = async ({ url, name }) => {
  *  - onStatus(bool)     : connecté / déconnecté (à chaque (re)connexion, rechargez l'historique)
  * Retourne { send(content), disconnect() }.
  */
-export const connectChat = ({ projectId, teamId, onMessage, onTyping, onError, onStatus }) => {
-  const destination = `projects/${projectId}/teams/${teamId}`;
+export const connectChat = ({ projectId, teamId, channel, onMessage, onTyping, onError, onStatus }) => {
+  const destination = `projects/${projectId}/teams/${teamId}${suffix(channel)}`;
 
   const client = new Client({
     brokerURL: WS_URL,
@@ -90,7 +98,7 @@ export const connectChat = ({ projectId, teamId, onMessage, onTyping, onError, o
         return null;
       }
       // REST : un jeton expiré donne 401 et renvoie à la page de connexion (api/client.js)
-      return (await api.post(`${restPath(projectId, teamId)}/messages`, { content })).data;
+      return (await api.post(`${restPath(projectId, teamId, channel)}/messages`, { content })).data;
     },
     /** Signale au groupe que je commence / j'arrête d'écrire. */
     typing(typing) {

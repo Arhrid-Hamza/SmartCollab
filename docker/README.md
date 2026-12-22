@@ -1,53 +1,34 @@
-# 🐳 EMSICollab — Infrastructure Docker (MySQL & phpMyAdmin)
+# Base de données : Docker ou XAMPP
 
-Environnement conteneurisé dédié à l'authentification et à la persistance relationnelle avec MySQL 8 et son interface d'administration Web phpMyAdmin.
+Choisissez **un seul** des deux (ils utilisent le même port, 3306). Dans les deux cas : `localhost:3306`, utilisateur `root`, sans mot de passe. Aucun fichier de configuration à modifier.
 
----
+Les données de Docker et de XAMPP sont séparées : elles ne se synchronisent pas.
 
-## 🏗️ Architecture des Conteneurs
+## Docker
 
-| Service | Image | Ports hôte:conteneur | Rôle & Usage | Volume persistant |
-| :--- | :--- | :--- | :--- | :--- |
-| **`emsicollab-mysql`** | `mysql:8.0` | `3307:3306` | Base relationnelle `emsicollab` | `mysql-auth-data` |
-| **`emsicollab-phpmyadmin`** | `phpmyadmin/phpmyadmin:latest` | `8085:80` | Interface Web phpMyAdmin | — |
-
----
-
-## 🚀 Démarrage Rapide
+1. Ouvrez Docker Desktop, et arrêtez MySQL dans XAMPP.
+2. Depuis la racine du projet (le fichier `backup.sql` doit y être) :
 
 ```bash
-# Démarrer les services MySQL et phpMyAdmin en arrière-plan
 docker compose -f docker/docker-compose.yml up -d
-
-# Vérifier l'état de santé
-docker compose -f docker/docker-compose.yml ps
 ```
 
----
+3. phpMyAdmin : http://localhost:8085
 
-## 🌐 Accès aux Interfaces & Connexions
-
-### 1. phpMyAdmin (Interface Web) :
-- **URL** : [http://localhost:8085](http://localhost:8085)
-- **Serveur** : `emsicollab-mysql` (ou `localhost:3307`)
-- **Utilisateur** : `root`
-- **Mot de passe** : `rootpassword`
-
-### 2. Connexion directe MySQL :
-- **Hôte** : `localhost`
-- **Port** : `3307`
-- **Base de données** : `emsicollab`
-- **Utilisateur** : `root`
-- **Mot de passe** : `rootpassword`
-
----
-
-## 🧹 Maintenance & Réinitialisation
+Au premier démarrage, les bases sont créées et `backup.sql` est importé. Aux démarrages suivants, vos données sont conservées.
 
 ```bash
-# Arrêter les conteneurs
-docker compose -f docker/docker-compose.yml down
-
-# Réinitialiser complètement les données (Reset usine)
-docker compose -f docker/docker-compose.yml down -v
+docker compose -f docker/docker-compose.yml down       # arrêter (données conservées)
+docker compose -f docker/docker-compose.yml down -v    # tout effacer et réimporter au prochain "up"
 ```
+
+## XAMPP
+
+1. Arrêtez Docker (`down`), puis démarrez Apache et MySQL dans XAMPP.
+2. La première fois : http://localhost/phpmyadmin → Importer → `backup.sql`.
+
+Les services créent eux-mêmes les bases et les tables qui manquent.
+
+## Mettre à jour backup.sql avant de le partager
+
+Dans phpMyAdmin → Exporter (toutes les bases du projet), puis remplacez `backup.sql`. Il contient les comptes et les messages : ne le publiez pas.

@@ -11,9 +11,11 @@ C:\Users\user\SmartCollab\student-service\backend\src\main\java\com\smartcollab\
 C:\Users\user\SmartCollab\student-service\backend\src\main\java\com\smartcollab\student\dto\ModuleVisitDto.java
 C:\Users\user\SmartCollab\student-service\backend\src\main\java\com\smartcollab\student\dto\ModuleVisitRequest.java
 C:\Users\user\SmartCollab\student-service\backend\src\main\java\com\smartcollab\student\dto\MyTasksDto.java
+C:\Users\user\SmartCollab\student-service\backend\src\main\java\com\smartcollab\student\dto\ProjectActivityDto.java
 C:\Users\user\SmartCollab\student-service\backend\src\main\java\com\smartcollab\student\dto\ProjectTeamDto.java
 C:\Users\user\SmartCollab\student-service\backend\src\main\java\com\smartcollab\student\dto\ProjectTeamRequest.java
 C:\Users\user\SmartCollab\student-service\backend\src\main\java\com\smartcollab\student\dto\SkillDto.java
+C:\Users\user\SmartCollab\student-service\backend\src\main\java\com\smartcollab\student\dto\TaskStatusRequest.java
 C:\Users\user\SmartCollab\student-service\backend\src\main\java\com\smartcollab\student\dto\TeamSetupRequest.java
 C:\Users\user\SmartCollab\student-service\backend\src\main\java\com\smartcollab\student\dto\TeamTaskDto.java
 C:\Users\user\SmartCollab\student-service\backend\src\main\java\com\smartcollab\student\dto\UserSkillDto.java

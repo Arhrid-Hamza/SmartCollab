@@ -16,6 +16,13 @@ import './PinCluster.css';
  */
 const symbol = p => p.icon ?? <HugeiconsIcon icon={Location01Icon} size={18} />;
 const paint = p => p.color ?? '#96c5ff';
+// notification dans la couleur du pin (rien si 0)
+const notice = p =>
+  p.badge > 0 ? (
+    <span className="pin-badge" style={{ background: paint(p) }}>
+      {p.badge > 99 ? '99+' : p.badge}
+    </span>
+  ) : null;
 
 export default function PinCluster({
   pins = [],
@@ -157,6 +164,7 @@ export default function PinCluster({
                         style={{ background: paint(p), boxShadow: `0 0 0 2px ${surfaceColor}` }}
                       >
                         {symbol(p)}
+                        {notice(p)}
                       </span>
                     ))}
                   </span>
@@ -222,6 +230,7 @@ export default function PinCluster({
                     }}
                   >
                     {symbol(pin)}
+                    {notice(pin)}
                     {isChosen && (
                       <span className="pin-check" style={{ background: surfaceColor, color: inkColor }}>
                         <HugeiconsIcon icon={Tick02Icon} size={12} strokeWidth={2.5} />

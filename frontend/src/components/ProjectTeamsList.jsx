@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
 import { ChevronDown, Crown, GraduationCap, Mail, MapPin, Users } from 'lucide-react';
 import api from '../api/client';
+import ProfTeamChat from './ProfTeamChat';
 
 const label = (value) => (value ? String(value).replaceAll('_', ' ').toLowerCase().replace(/^\w/, (c) => c.toUpperCase()) : '—');
 const fullName = (user) => `${user?.firstName || ''} ${user?.lastName || ''}`.trim();
@@ -81,6 +82,7 @@ export const ProjectTeamsList = ({ project }) => {
                     <span className="text-[11px] text-slate-500">
                       Créé le {new Date(team.createdAt).toLocaleDateString('fr-FR', { day: '2-digit', month: 'short', year: 'numeric' })}
                     </span>
+                    <ProfTeamChat projectId={project.id} team={team} />
                   </div>
                   <div className="mt-2 grid gap-2 sm:grid-cols-2 lg:grid-cols-5">
                     <Info title="Projet choisi" value={team.projectTitle || project.title} />

@@ -51,6 +51,13 @@ public class TeamTask {
     @Column(name = "mini_done")
     private Boolean miniDone;
 
+    /** Statut de la tâche elle-même : sert uniquement quand elle n'a aucune mini-tâche. */
+    @Column(name = "status", length = 20)
+    private String status;
+
+    @Column(name = "status_at")
+    private OffsetDateTime statusAt;
+
     public TeamTask() {
     }
 
@@ -72,6 +79,12 @@ public class TeamTask {
     public String getUserFirstName() { return userFirstName; }
     public String getUserLastName() { return userLastName; }
     public int getPosition() { return position; }
+    public String getStatus() { return status == null ? TeamMiniTask.STATUS_TODO : status; }
+    public OffsetDateTime getStatusAt() { return statusAt; }
+    public void changeStatus(String status) {
+        this.status = status;
+        this.statusAt = OffsetDateTime.now();
+    }
     public boolean isMiniDone() { return Boolean.TRUE.equals(miniDone); }
     public void setMiniDone(boolean miniDone) { this.miniDone = miniDone; }
 }

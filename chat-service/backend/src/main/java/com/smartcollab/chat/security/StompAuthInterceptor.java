@@ -1,5 +1,6 @@
 package com.smartcollab.chat.security;
 
+import com.smartcollab.chat.model.ChatChannel;
 import com.smartcollab.chat.service.TeamAccessService;
 import org.springframework.messaging.Message;
 import org.springframework.messaging.MessageChannel;
@@ -16,7 +17,8 @@ import java.util.regex.Pattern;
 
 /**
  * Sécurité du canal STOMP (la poignée de main WebSocket est publique, tout se joue ici) :
- *  - CONNECT   : JWT obligatoire (en-tête « Authorization: Bearer … »), rôle étudiant ;
+ *  - CONNECT   : JWT obligatoire (en-tête « Authorization: Bearer … »), rôle étudiant ou professeur ;
+ *  - /prof     : discussion avec le professeur (mêmes destinations suivies de /prof) ;
  *  - SUBSCRIBE : seulement /topic/projects/{p}/teams/{t} d'un groupe dont on est membre, et /user/queue/errors ;
  *  - SEND      : seulement vers /app/projects/{p}/teams/{t}/send (l'appartenance est revérifiée avant d'enregistrer).
  * Toute infraction renvoie une trame ERROR et ferme la connexion.
@@ -25,8 +27,8 @@ import java.util.regex.Pattern;
 public class StompAuthInterceptor implements ChannelInterceptor {
 
     private static final String UUID_RE = "([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})";
-    private static final Pattern TOPIC = Pattern.compile("^/topic/projects/" + UUID_RE + "/teams/" + UUID_RE + "(?:/typing)?$");
-    private static final Pattern SEND = Pattern.compile("^/app/projects/" + UUID_RE + "/teams/" + UUID_RE + "/(?:send|typing)$");
+    private static final Pattern TOPIC = Pattern.compile("^/topic/projects/" + UUID_RE + "/teams/" + UUID_RE + "(/prof)?(?:/typing)?$");
+    private static final Pattern SEND = Pattern.compile("^/app/projects/" + UUID_RE + "/teams/" + UUID_RE + "(?:/prof)?/(?:send|typing)$");
 
     private final JwtService jwtService;
     private final TeamAccessService access;
@@ -64,8 +66,8 @@ public class StompAuthInterceptor implements ChannelInterceptor {
         } catch (Exception e) {
             throw new MessagingException("Jeton invalide ou expiré.");
         }
-        if (user.userId() == null || !"STUDENT".equals(user.role())) {
-            throw new MessagingException("Accès réservé aux étudiants.");
+        if (user.userId() == null || !("STUDENT".equals(user.role()) || "PROFESSOR".equals(user.role()))) {
+            throw new MessagingException("Accès réservé aux étudiants et aux professeurs.");
         }
         accessor.setUser(new StompPrincipal(user, jwt));
     }
@@ -80,8 +82,9 @@ public class StompAuthInterceptor implements ChannelInterceptor {
         }
         UUID projectId = UUID.fromString(m.group(1));
         UUID teamId = UUID.fromString(m.group(2));
-        if (!access.isMember(projectId, teamId, principal.user().userId(), principal.jwt())) {
-            throw new MessagingException("Vous ne faites pas partie de ce groupe.");
+        ChatChannel chatChannel = m.group(3) == null ? ChatChannel.GROUP : ChatChannel.PROF;
+        if (!access.canRead(chatChannel, projectId, teamId, principal.user(), principal.jwt())) {
+            throw new MessagingException("Vous n'avez pas accès à cette discussion.");
         }
     }
 

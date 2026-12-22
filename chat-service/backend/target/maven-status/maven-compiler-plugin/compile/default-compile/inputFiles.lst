@@ -5,6 +5,7 @@ C:\Users\user\SmartCollab\chat-service\backend\src\main\java\com\smartcollab\cha
 C:\Users\user\SmartCollab\chat-service\backend\src\main\java\com\smartcollab\chat\config\WebSocketConfig.java
 C:\Users\user\SmartCollab\chat-service\backend\src\main\java\com\smartcollab\chat\controller\ChatRestController.java
 C:\Users\user\SmartCollab\chat-service\backend\src\main\java\com\smartcollab\chat\controller\ChatSocketController.java
+C:\Users\user\SmartCollab\chat-service\backend\src\main\java\com\smartcollab\chat\controller\ProfChatController.java
 C:\Users\user\SmartCollab\chat-service\backend\src\main\java\com\smartcollab\chat\controller\RootController.java
 C:\Users\user\SmartCollab\chat-service\backend\src\main\java\com\smartcollab\chat\crypto\EncryptedTextConverter.java
 C:\Users\user\SmartCollab\chat-service\backend\src\main\java\com\smartcollab\chat\crypto\MessageCipher.java
@@ -13,6 +14,7 @@ C:\Users\user\SmartCollab\chat-service\backend\src\main\java\com\smartcollab\cha
 C:\Users\user\SmartCollab\chat-service\backend\src\main\java\com\smartcollab\chat\dto\SendMessageRequest.java
 C:\Users\user\SmartCollab\chat-service\backend\src\main\java\com\smartcollab\chat\dto\TypingEvent.java
 C:\Users\user\SmartCollab\chat-service\backend\src\main\java\com\smartcollab\chat\dto\TypingRequest.java
+C:\Users\user\SmartCollab\chat-service\backend\src\main\java\com\smartcollab\chat\model\ChatChannel.java
 C:\Users\user\SmartCollab\chat-service\backend\src\main\java\com\smartcollab\chat\model\ChatMessage.java
 C:\Users\user\SmartCollab\chat-service\backend\src\main\java\com\smartcollab\chat\model\Message.java
 C:\Users\user\SmartCollab\chat-service\backend\src\main\java\com\smartcollab\chat\model\package-info.java

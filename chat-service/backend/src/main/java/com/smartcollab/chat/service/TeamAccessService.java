@@ -1,5 +1,7 @@
 package com.smartcollab.chat.service;
 
+import com.smartcollab.chat.model.ChatChannel;
+import com.smartcollab.chat.security.AuthenticatedUser;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.core.ParameterizedTypeReference;
 import org.springframework.http.HttpEntity;
@@ -16,29 +18,58 @@ import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 
 /**
- * « Cet étudiant fait-il partie de ce groupe ? » : la réponse vient de student-service (qui possède les groupes),
- * demandée avec le JWT de l'étudiant lui-même. Les réponses positives sont gardées 60 s pour ne pas interroger
- * student-service à chaque message.
+ * Qui peut lire / écrire dans une discussion ? La réponse vient de student-service (qui possède les groupes),
+ * demandée avec le JWT de l'utilisateur lui-même. Pour un professeur, student-service vérifie que le projet est le sien.
+ *  - GROUP : les membres du groupe lisent et écrivent ; le professeur n'y a pas accès.
+ *  - PROF  : les membres lisent ; seuls le leader et le professeur du projet écrivent.
+ * Les réponses positives sont gardées 60 s pour ne pas interroger student-service à chaque message.
  */
 @Service
 public class TeamAccessService {
 
     private static final long TTL_MS = 60_000;
 
+    private record Access(boolean member, boolean leader, boolean professor, long until) {}
+
     private final RestTemplate http;
     private final String studentServiceUrl;
-    private final Map<String, Long> memberUntil = new ConcurrentHashMap<>();
+    private final Map<String, Access> cache = new ConcurrentHashMap<>();
 
     public TeamAccessService(RestTemplate http, @Value("${services.student-service.url}") String studentServiceUrl) {
         this.http = http;
         this.studentServiceUrl = studentServiceUrl;
     }
 
-    public boolean isMember(UUID projectId, UUID teamId, UUID userId, String jwt) {
-        String key = projectId + ":" + teamId + ":" + userId;
-        Long until = memberUntil.get(key);
+    public boolean canRead(ChatChannel channel, UUID projectId, UUID teamId, AuthenticatedUser user, String jwt) {
+        Access a = lookup(projectId, teamId, user, jwt);
+        return a != null && (a.member() || (channel == ChatChannel.PROF && a.professor()));
+    }
+
+    public boolean canWrite(ChatChannel channel, UUID projectId, UUID teamId, AuthenticatedUser user, String jwt) {
+        Access a = lookup(projectId, teamId, user, jwt);
+        if (a == null) return false;
+        return channel == ChatChannel.GROUP ? a.member() : a.leader() || a.professor();
+    }
+
+    public void requireRead(ChatChannel channel, UUID projectId, UUID teamId, AuthenticatedUser user, String jwt) {
+        if (!canRead(channel, projectId, teamId, user, jwt)) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Vous n'avez pas accès à cette discussion.");
+        }
+    }
+
+    public void requireWrite(ChatChannel channel, UUID projectId, UUID teamId, AuthenticatedUser user, String jwt) {
+        if (!canWrite(channel, projectId, teamId, user, jwt)) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, channel == ChatChannel.PROF
+                    ? "Seul le leader du groupe peut écrire au professeur."
+                    : "Vous ne faites pas partie de ce groupe.");
+        }
+    }
+
+    private Access lookup(UUID projectId, UUID teamId, AuthenticatedUser user, String jwt) {
+        String key = projectId + ":" + teamId + ":" + user.userId();
+        Access known = cache.get(key);
         long now = System.currentTimeMillis();
-        if (until != null && until > now) return true;
+        if (known != null && known.until() > now) return known;
 
         HttpHeaders headers = new HttpHeaders();
         headers.setBearerAuth(jwt);
@@ -46,25 +77,24 @@ public class TeamAccessService {
             List<Map<String, Object>> teams = http.exchange(
                     studentServiceUrl + "/api/v1/students/projects/{projectId}/teams", HttpMethod.GET, new HttpEntity<>(headers),
                     new ParameterizedTypeReference<List<Map<String, Object>>>() {}, projectId).getBody();
-            if (teams == null) return false;
+            if (teams == null) return null;
+            String me = user.userId().toString();
             for (Map<String, Object> team : teams) {
                 if (!teamId.toString().equalsIgnoreCase(String.valueOf(team.get("id")))) continue;
-                if (team.get("memberIds") instanceof List<?> ids
-                        && ids.stream().anyMatch(id -> userId.toString().equalsIgnoreCase(String.valueOf(id)))) {
-                    memberUntil.put(key, now + TTL_MS);
-                    return true;
-                }
+                boolean student = "STUDENT".equals(user.role());
+                boolean member = student && team.get("memberIds") instanceof List<?> ids
+                        && ids.stream().anyMatch(id -> me.equalsIgnoreCase(String.valueOf(id)));
+                boolean leader = member && me.equalsIgnoreCase(String.valueOf(team.get("leaderId")));
+                boolean professor = "PROFESSOR".equals(user.role()); // la liste n'est donnée qu'au professeur du projet
+                if (!member && !professor) break;
+                Access access = new Access(member, leader, professor, now + TTL_MS);
+                cache.put(key, access);
+                return access;
             }
         } catch (Exception ignored) {
             // student-service injoignable ou refus : par prudence, pas d'accès
         }
-        memberUntil.remove(key);
-        return false;
-    }
-
-    public void requireMember(UUID projectId, UUID teamId, UUID userId, String jwt) {
-        if (!isMember(projectId, teamId, userId, jwt)) {
-            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Vous ne faites pas partie de ce groupe.");
-        }
+        cache.remove(key);
+        return null;
     }
 }

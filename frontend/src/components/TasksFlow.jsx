@@ -362,7 +362,12 @@ const TaskList = ({ tasks, busyId, onStatus }) => {
         trailing: <StatusSwitch mini={m} busy={busyId === m.id} onChange={onStatus} />,
       }));
     } else {
-      item.meta = <span className="text-[11px] italic text-white/35">Aucune mini-tâche</span>;
+      // sans mini-tâche : la tâche elle-même porte le statut
+      const self = { id: `task:${t.title}`, title: t.title, status: t.status || 'PAS_ENCORE', task: true };
+      item.meta = <Count done={self.status === 'FINI' ? 1 : 0} total={1} />;
+      item.children = [
+        { value: `self-${i}`, label: t.title, trailing: <StatusSwitch mini={self} busy={busyId === self.id} onChange={onStatus} /> },
+      ];
     }
     return item;
   });
@@ -453,7 +458,7 @@ const TasksFlow = ({ projectId, teamId }) => {
     if (busyId) return;
     if (status === 'FINI') {
       const ok = await confirmAction({
-        title: 'Marquer cette mini-tâche comme terminée ?',
+        title: mini.task ? 'Marquer cette tâche comme terminée ?' : 'Marquer cette mini-tâche comme terminée ?',
         text: `« ${mini.title} » ne pourra plus repasser à « En cours » ni à « Pas encore ».`,
         confirmText: 'Oui, terminée',
       });
@@ -461,10 +466,15 @@ const TasksFlow = ({ projectId, teamId }) => {
     }
     setBusyId(mini.id);
     try {
-      const { data } = await api.put(`/students/projects/${projectId}/teams/${teamId}/tasks/me/mini-tasks/${mini.id}/status`, { status });
-      setTasks((list) =>
-        list.map((t) => ({ ...t, miniTasks: (t.miniTasks || []).map((m) => (m.id === mini.id ? { ...m, status: data?.status || status } : m)) })),
-      );
+      if (mini.task) {
+        const { data } = await api.put(`/students/projects/${projectId}/teams/${teamId}/tasks/me/status`, { title: mini.title, status });
+        setTasks(data.tasks);
+      } else {
+        const { data } = await api.put(`/students/projects/${projectId}/teams/${teamId}/tasks/me/mini-tasks/${mini.id}/status`, { status });
+        setTasks((list) =>
+          list.map((t) => ({ ...t, miniTasks: (t.miniTasks || []).map((m) => (m.id === mini.id ? { ...m, status: data?.status || status } : m)) })),
+        );
+      }
       window.dispatchEvent(new Event('smartcollab:mini-status')); // le menu Statistiques se met à jour
     } catch (err) {
       showToast(errorText(err), 'error');
