@@ -15,20 +15,7 @@ EMSICollab, aussi appelé SmartCollab, est une plateforme web de gestion des pro
 
 Le dépôt contient une application React et six services Spring Boot. La gateway reçoit les requêtes du navigateur et les dirige vers le service concerné. Les services métier disposent de bases logiques distinctes dans MariaDB.
 
-```mermaid
-flowchart TB
-    Web["Application React · 5173"] --> Gateway["Gateway · 8080"]
-    Gateway --> Auth["Auth · 8081"]
-    Gateway --> Admin["Admin · 8084"]
-    Gateway --> Student["Student · 8086"]
-    Gateway --> Prof["Prof · 8087"]
-    Gateway --> Chat["Chat · 8088"]
-    Auth --> DB[("MariaDB / MySQL")]
-    Admin --> DB
-    Student --> DB
-    Prof --> DB
-    Chat --> DB
-```
+Voir le [diagramme de l’architecture globale](docs/DIAGRAMMES.md#1-architecture-globale).
 
 Les responsabilités, les communications entre services et les couches applicatives sont décrites dans [SERVICES.md](SERVICES.md).
 
@@ -93,4 +80,5 @@ Chaque module produit un JAR dans son dossier `backend/target/`. Le frontend se 
 ## Documentation complémentaire
 
 - [Architecture et responsabilités des services](SERVICES.md)
+- [Tous les diagrammes](docs/DIAGRAMMES.md)
 - [Configuration de la base locale](docker/README.md)
