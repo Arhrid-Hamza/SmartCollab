@@ -1,0 +1,76 @@
+.rcards { display: flex; flex-direction: column; gap: 22px; perspective: 1100px; }
+
+.rcard {
+  display: flex;
+  overflow: hidden;
+  border-radius: 26px;
+  background: #fff;
+  box-shadow: 0 0 0 1px hsl(var(--h) 45% 85%), 0 22px 40px -28px hsl(var(--h) 70% 22% / 0.6);
+  transform-origin: 50% 0;
+}
+
+.rcard__date {
+  position: relative;
+  overflow: hidden;
+  display: flex;
+  flex: 0 0 148px;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  padding: 22px 12px;
+  color: #fff;
+  font-size: 13px;
+  font-weight: 600;
+  background: linear-gradient(165deg, hsl(var(--h) 72% 34%), hsl(var(--h) 75% 15%));
+}
+/* reflet qui traverse la date au survol */
+.rcard__date::after {
+  content: '';
+  position: absolute;
+  inset: -40% -120%;
+  background: linear-gradient(115deg, transparent 42%, rgb(255 255 255 / 0.22) 50%, transparent 58%);
+  transform: translateX(-45%);
+  transition: transform 0.8s ease;
+}
+.rcard:hover .rcard__date::after { transform: translateX(45%); }
+.rcard__day { font-size: 56px; font-weight: 800; line-height: 1; letter-spacing: -0.04em; }
+.rcard__hour { margin-top: 10px; border-radius: 99px; padding: 3px 12px; background: rgb(255 255 255 / 0.16); }
+
+.rcard__body { min-width: 0; flex: 1; padding: 24px 28px; }
+.rcard__title { margin: 0; overflow-wrap: anywhere; font-size: 21px; font-weight: 800; color: #0f172a; }
+.rcard__desc { margin-top: 14px; border-top: 2px dashed hsl(var(--h) 40% 86%); padding-top: 14px; }
+.rcard__desc p { margin: 0; max-width: 68ch; white-space: pre-line; overflow-wrap: anywhere; font-size: 14.5px; line-height: 1.7; color: #475569; }
+.rcard__clamp { display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 3; }
+.rcard__more { margin-top: 6px; font-size: 13px; font-weight: 700; color: hsl(var(--h) 70% 28%); text-decoration: underline; }
+
+.rcard__file {
+  display: inline-flex;
+  max-width: 100%;
+  align-items: center;
+  gap: 10px;
+  margin-top: 18px;
+  border-radius: 14px;
+  padding: 11px 16px;
+  font-size: 14px;
+  font-weight: 700;
+  color: hsl(var(--h) 75% 20%);
+  background: hsl(var(--h) 70% 95%);
+  transition: background-color 0.2s;
+}
+.rcard__file span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rcard__file svg { flex-shrink: 0; }
+.rcard__file:hover { background: hsl(var(--h) 70% 89%); }
+.rcard__dl { transition: transform 0.25s; }
+.rcard__file:hover .rcard__dl { transform: translateY(3px); }
+
+@media (max-width: 600px) {
+  .rcard { flex-direction: column; }
+  .rcard__date { flex: none; flex-direction: row; gap: 10px; padding: 12px; }
+  .rcard__day { font-size: 28px; }
+  .rcard__hour { margin: 0; }
+  .rcard__body { padding: 18px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .rcard__date::after { display: none; }
+}

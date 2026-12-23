@@ -4,13 +4,7 @@ import { Check, Loader } from 'lucide-react';
 import { assetUrl } from '../api/client';
 import { colorFor } from '../utils/memberColors';
 
-const when = (at) => {
-  const date = new Date(at);
-  const time = date.toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' });
-  return date.toDateString() === new Date().toDateString()
-    ? time
-    : `${date.toLocaleDateString('fr-FR', { day: '2-digit', month: 'short' })}, ${time}`;
-};
+const when = (at) => new Date(at).toLocaleString('fr-FR', { dateStyle: 'medium', timeStyle: 'short' });
 
 const Note = ({ children }) => <p className="m-0 text-sm leading-relaxed text-white/60">{children}</p>;
 

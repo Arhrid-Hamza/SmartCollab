@@ -7,7 +7,7 @@ import './ProfessorModuleCard.css';
 const initials = (p) => `${(p.firstName || '?')[0] || ''}${(p.lastName || '')[0] || ''}`.toUpperCase();
 
 export const formatVisit = (iso) => {
-  if (!iso) return 'Jamais consulté';
+  if (!iso) return 'Aucune activité';
   return new Date(iso).toLocaleString('fr-FR', { dateStyle: 'medium', timeStyle: 'short' });
 };
 
@@ -15,7 +15,7 @@ export const formatVisit = (iso) => {
 export const CardBackdrop = () => <div className="mcard-bg" aria-hidden="true" />;
 
 // Carte d'un module en "verre" : couleur dégradée depuis le haut, fixe pour chaque carte (voir utils/cardColors.js)
-// photo du professeur + nom (en haut), nom du module (au centre), date de dernière ouverture (en bas à droite)
+// photo du professeur + nom (en haut), nom du module (au centre), date de ma dernière activité (en bas à droite)
 export const ProfessorModuleCard = ({ professor, module, lastVisitedAt, onOpen, index = 0, hue = 152 }) => {
   // la lumière suit le pointeur
   const follow = (e) => {

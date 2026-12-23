@@ -2,6 +2,8 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { GraduationCap } from 'lucide-react';
 import api from '../api/client';
+import { useAuth } from '../context/AuthContext';
+import useLastActivity from '../services/useLastActivity';
 import { Navbar } from '../components/StudentNavbar';
 import { StudentWelcomeBanner } from '../components/StudentWelcomeBanner';
 import { ProfessorModuleCard, CardBackdrop } from '../components/ProfessorModuleCard';
@@ -12,22 +14,19 @@ const fold = (s) => String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g,
 export const StudentDashboardPage = () => {
   const navigate = useNavigate();
   const [professors, setProfessors] = useState([]);
-  const [visits, setVisits] = useState({}); // "professorId|module" -> date ISO
+  const { user } = useAuth();
+  const activity = useLastActivity(user?.id); // professorId -> date de ma dernière activité
   const [state, setState] = useState('loading'); // loading | ready | error
   const [search, setSearch] = useState('');
 
   useEffect(() => {
     let alive = true;
     // Professeurs (auth-service) : ceux du campus / niveau / groupe de l'étudiant.
-    // Visites (student-service) : facultatif, une panne ici ne doit pas vider la page.
-    Promise.all([
-      api.get('/users/me/professors'),
-      api.get('/students/me/visits').catch(() => ({ data: [] })),
-    ])
-      .then(([profs, vis]) => {
+    api
+      .get('/users/me/professors')
+      .then((profs) => {
         if (!alive) return;
         setProfessors(profs.data);
-        setVisits(Object.fromEntries(vis.data.map((v) => [`${v.professorId}|${v.module}`, v.lastVisitedAt])));
         setState('ready');
       })
       .catch(() => alive && setState('error'));
@@ -100,7 +99,7 @@ export const StudentDashboardPage = () => {
                 professor={c.professor}
                 module={c.module}
                 hue={hues[c.key]}
-                lastVisitedAt={visits[c.key]}
+                lastVisitedAt={activity[c.professor.id]}
                 onOpen={() => open(c)}
               />
             ))}
