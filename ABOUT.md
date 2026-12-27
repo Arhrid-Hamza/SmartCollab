@@ -38,44 +38,18 @@ Traditionnellement, le choix des sujets PFE et la formation des équipes se font
 
 ---
 
-## 🏛️ 3. Architecture Technique & Choix Technologiques
+## 3. Architecture et technologies
 
-EMSICollab est conçu selon les meilleures pratiques industrielles des systèmes distribués cloud-native :
+EMSICollab associe une application React à six services Spring Boot. La gateway distribue les requêtes HTTP et WebSocket. Les services métier utilisent des bases logiques dans MariaDB ou MySQL.
 
-- **Pattern Database-per-Service** : Isolation stricte de la persistance entre services métier (3 bases de données PostgreSQL indépendantes : `auth_db`, `project_db`, `team_matching_db`).
-- **Domain-Driven Design (DDD)** : Découpage modulaire orienté métier avec des contextes délimités (*Bounded Contexts*).
-- **API Gateway Réactive** : Point d'accès unique avec filtre réactif `JwtAuthenticationFilter`, validation des tokens JWT et propagation des en-têtes d'identité (`X-User-Id`, `X-User-Role`, `X-User-Email`).
-- **Service Registry Dynamique** : Résolution transparente des instances de microservices via Spring Cloud Eureka Discovery.
-- **Architecture Événementielle (EDA)** : Découplage asynchrone des flux critiques via Apache Kafka en mode KRaft (sans ZooKeeper).
-- **Frontend SPA Réactif** : Interface monopage moderne développée avec React 18, Vite, Tailwind CSS, GSAP et Lucide Icons aux couleurs institutionnelles de l'EMSI.
+| Composant | Technologie |
+| --- | --- |
+| Interface | React, Vite, Tailwind CSS |
+| Services | Java 21, Spring Boot, Spring Cloud Gateway |
+| Données | MariaDB ou MySQL |
+| Développement | Maven, Docker Compose |
 
----
-
-## 📊 4. Fiche d'Identité Technique
-
-| Dimension | Technologies & Standards |
-| :--- | :--- |
-| **Backend Core** | Java 21 LTS, Spring Boot 3.3.4, Spring Cloud 2023.0.3, Spring Data JPA |
-| **Sécurité & Auth** | Spring Security 6, BCrypt, JWT (JSON Web Tokens) stateless |
-| **Communication Inter-services**| Synchrone : OpenFeign REST Client \| Asynchrone : Apache Kafka (KRaft mode :9092) |
-| **Persistance des Données** | PostgreSQL 16 (3 instances conteneurisées distinctes) |
-| **Frontend & UI** | React 18, Vite, Tailwind CSS 3.4, React Router 6, GSAP, Lucide Icons |
-| **Orchestration & DevOps** | Docker, Docker Compose, Maven multi-modules |
-
----
-
-## 🌿 5. Organisation du Repository GitHub
-
-Le projet est consolidé sous forme de **Monorepo centralisé sur la branche unique `main`** :
-
-```text
-EMSICollab (Monorepo sur la branche main)
-├── 💻 frontend/ -> Interface utilisateur React 18, Tailwind CSS, thème EMSI & Dashboards
-├── ⚙️ backend/  -> Microservices Spring Boot (auth-service, pom multi-modules)
-└── 🐳 docker/   -> Infrastructure Docker Compose, PostgreSQL multi-DBs et initialisation SQL
-```
-
----
+Les [responsabilités des services](SERVICES.md) et les [diagrammes](docs/DIAGRAMMES.md) détaillent cette architecture. Le [README](README.md) décrit l'organisation du dépôt et son démarrage.
 
 ## 👥 6. Équipe & Contexte Académique
 

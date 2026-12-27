@@ -1,0 +1,37 @@
+@startuml
+left to right direction
+skinparam packageStyle rectangle
+actor "Étudiant" as E
+actor "Professeur" as P
+actor "Administrateur" as A
+rectangle EMSICollab {
+  usecase "Se connecter" as Login
+  usecase "Gérer son profil" as Profil
+  usecase "Déclarer ses compétences" as Skills
+  usecase "Consulter les sujets" as Browse
+  usecase "Constituer une équipe" as Team
+  usecase "Déposer une candidature" as Apply
+  usecase "Suivre les tâches" as Track
+  usecase "Publier un sujet" as Publish
+  usecase "Examiner les candidatures" as Review
+  usecase "Partager des ressources" as Resources
+  usecase "Gérer les comptes et campus" as Accounts
+  usecase "Échanger des messages" as Chat
+}
+E -- Login
+E -- Profil
+E -- Skills
+E -- Browse
+E -- Team
+E -- Apply
+E -- Track
+E -- Chat
+P -- Login
+P -- Publish
+P -- Review
+P -- Track
+P -- Resources
+P -- Chat
+A -- Login
+A -- Accounts
+@enduml

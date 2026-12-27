@@ -4,8 +4,7 @@
 [![Spring Cloud](https://img.shields.io/badge/Spring%20Cloud-2023.0.3-blue.svg)](https://spring.io/projects/spring-cloud)
 [![Java](https://img.shields.io/badge/Java-21-orange.svg)](https://www.oracle.com/java/)
 [![React](https://img.shields.io/badge/React-18-61dafb.svg)](https://reactjs.org/)
-[![PostgreSQL](https://img.shields.io/badge/PostgreSQL-16-336791.svg)](https://www.postgresql.org/)
-[![Apache Kafka](https://img.shields.io/badge/Kafka-KRaft-black.svg)](https://kafka.apache.org/)
+[![MariaDB](https://img.shields.io/badge/MariaDB-10.11-003545)](https://mariadb.org/)
 [![Tailwind CSS](https://img.shields.io/badge/Tailwind-3.4-38bdf8.svg)](https://tailwindcss.com/)
 [![About EMSICollab](https://img.shields.io/badge/Docs-About%20EMSICollab-8a2be2.svg)](ABOUT.md)
 
@@ -50,351 +49,151 @@ Dans les cursus d'ingénierie et d'informatique :
 
 ## 🏛️ 2. Architecture Microservices & Stack Technique
 
-Le projet adopte les principes du **Domain-Driven Design (DDD)**, la séparation stricte **Database-per-Service**, et une architecture orientée événements (**Event-Driven Architecture**) avec Apache Kafka.
-
 ### Diagramme d'Architecture Globale
 
 ```mermaid
-flowchart TD
-    Client["Client Web (React 18 SPA / Vite / Tailwind) :5173"]
+flowchart TB
+    FE["Frontend React 18 + Vite :5173"] -->|REST /api/v1 et WebSocket /ws/chat| GW["gateway-service :8080"]
+    GW --> AUTH["auth-service :8081"]
+    GW --> ADM["admin-service :8084"]
+    GW --> STU["student-service :8086"]
+    GW --> PROF["prof-service :8087"]
+    GW --> CHAT["chat-service :8088"]
+    AUTH --> A[(auth_db)]
+    ADM --> B[(admin_db)]
+    STU --> C[(student_db)]
+    PROF --> D[(prof_db)]
+    CHAT --> E[(chat_db)]
+```
 
-    subgraph Infrastructure_Cloud["Infrastructure & Support Cloud-Native"]
-        Eureka["Eureka Discovery Service :8761\n(Registre dynamique des instances)"]
-        Config["Spring Cloud Config Server :8888\n(Configurations externalisées)"]
-        Gateway["API Gateway :8080\n(Filtre JWT Réactif & Découverte Eureka)"]
-        Kafka["Apache Kafka (KRaft Mode) :9092\nTopics: projects.v1, teams.v1"]
-    end
+### Communication entre services (REST synchrone)
 
-    subgraph Microservices_Metier["Microservices Métier (DDD)"]
-        AuthSvc["auth-service :8081\n(Utilisateurs, Rôles, Compétences)"]
-        ProjSvc["project-service :8082\n(Sujets, Exigences, Quotas)"]
-        MatchSvc["team-matching-service :8083\n(Équipes, Moteur Matching, Scores)"]
-    end
-
-    subgraph Bases_De_Donnees["Persistance (Database-per-Service)"]
-        AuthDB[("PostgreSQL auth_db :5431")]
-        ProjDB[("PostgreSQL project_db :5433")]
-        MatchDB[("PostgreSQL team_matching_db :5434")]
-    end
-
-    Client -->|"HTTPS / REST (Bearer JWT)"| Gateway
-    Gateway --> Eureka
-    AuthSvc --> Eureka
-    ProjSvc --> Eureka
-    MatchSvc --> Eureka
-
-    Gateway -->|"Headers: X-User-Id, X-User-Role\n/api/v1/auth/**, /api/v1/users/**"| AuthSvc
-    Gateway -->|"/api/v1/projects/**"| ProjSvc
-    Gateway -->|"/api/v1/teams/**, /api/v1/matching/**"| MatchSvc
-
-    AuthSvc --- AuthDB
-    ProjSvc --- ProjDB
-    MatchSvc --- MatchDB
-
-    ProjSvc -.->|"Kafka Event: ProjectCreatedEvent"| Kafka
-    Kafka -.->|"Consumer: ProjectEventListener"| MatchSvc
-    MatchSvc -->|"OpenFeign Inter-service (Profils & Skills)"| AuthSvc
-    MatchSvc -->|"OpenFeign Inter-service (Exigences Projet)"| ProjSvc
+```mermaid
+flowchart LR
+    ADM[admin] --> AUTH[auth]
+    ADM --> STU[student]
+    ADM --> PROF[prof]
+    STU --> AUTH
+    STU --> PROF
+    PROF --> AUTH
+    PROF --> STU
+    CHAT[chat] --> AUTH
+    CHAT --> STU
+    CHAT --> PROF
 ```
 
 ### Inventaire des Services et Composants
 
-| Composant | Technologie | Port | Description & Responsabilité |
-| :--- | :--- | :--- | :--- |
-| **`gateway-service`** | Spring Cloud Gateway, Reactive | `8080` | Point d'entrée unique (Reverse Proxy), validation des tokens JWT, extraction des en-têtes d'identité (`X-User-Id`, `X-User-Role`, `X-User-Email`), gestion centralisée des règles CORS. |
-| **`discovery-service`** | Spring Cloud Netflix Eureka | `8761` | Service Registry permettant l'enregistrement et la résolution dynamique des instances sans IP codées en dur. |
-| **`config-service`** | Spring Cloud Config Server | `8888` | Gestionnaire centralisé des configurations et profils applicatifs (`application.yml`) pour l'ensemble des microservices. |
-| **`auth-service`** | Spring Boot, Spring Security, BCrypt | `8081` | Authentification, émission des JWT, gestion des utilisateurs (Étudiant, Professeur, Admin) et référentiel global des compétences (`skills`). |
-| **`project-service`** | Spring Boot, Data JPA, Kafka Producer | `8082` | Gestion du cycle de vie des projets académiques, assignation des exigences de compétences pondérées, émission d'événements Kafka lors de la création d'un sujet. |
-| **`team-matching-service`** | Spring Boot, OpenFeign, Kafka Consumer | `8083` | Gestion des équipes d'étudiants, calcul matriciel d'affinité algorithmique, stockage des scores et historiques de compatibilité. |
-| **`common-dtos`** | Maven Module Java | — | Bibliothèque partagée contenant les DTOs communs (`UserDto`, `ProjectDto`, `MatchResultDto`, `TeamDto`) et les schémas d'événements Kafka. |
-| **`frontend`** | React 18, Vite, Tailwind CSS, Lucide | `5173` | Interface utilisateur monopage réactive proposant les 3 espaces dédiés : Étudiant, Professeur et Administrateur. |
-| **`Apache Kafka`** | Confluent Kafka 7.5.3 (KRaft) | `9092` | Broker d'événements asynchrones garantissant le découplage événementiel (ex: notifications de projet, changements d'équipe). |
+| Composant | Port | Base | Rôle |
+|---|---|---|---|
+| frontend | 5173 | | Interface unique (étudiant, professeur, admin) |
+| gateway-service | 8080 | | Point d'entrée, routage, CORS |
+| auth-service | 8081 | auth_db | Authentification, utilisateurs, rôles |
+| admin-service | 8084 | admin_db | Gestion des comptes, journal d'audit |
+| student-service | 8086 | student_db | Compétences, équipes, tâches |
+| prof-service | 8087 | prof_db | Projets, candidatures, supports de cours |
+| chat-service | 8088 | chat_db | Messagerie, Campus Feed, sondages, Idea Box |
+
+Stack : Java 21, Spring Boot 3.3.4, Spring Cloud Gateway 2023.0.3, React 18, Tailwind 3.4, MariaDB 10.11 (Docker ou XAMPP, port 3306), phpMyAdmin (8085).
 
 ---
 
 ## 🗄️ 3. Entités & Modèle de Données Détaillé (ERD)
 
-La séparation en microservices impose une séparation stricte des schémas. Aucune contrainte de clé étrangère physique SQL n'existe entre différentes bases : les relations inter-services sont modélisées par des **UUIDs logiques** résolus via les APIs REST / OpenFeign.
-
 ### Diagramme Entité-Association Global (ERD)
+
+Une base par service : les liens entre services sont de simples identifiants, sans clé étrangère.
+
+#### auth_db et admin_db
 
 ```mermaid
 erDiagram
-    %% Auth Service DB
-    USERS ||--o{ USER_SKILLS : "possede"
-    SKILLS ||--o{ USER_SKILLS : "reference dans"
-
-    USERS {
+    users {
         uuid id PK
-        string email UK
-        string password_hash
-        string first_name
-        string last_name
-        string role "STUDENT | PROFESSOR | ADMIN"
-        string student_identifier UK
-        text bio
-        timestamp created_at
-        timestamp updated_at
+        string email
+        string role
+        string campus
+        string filiere
+        string niveau
+        string groupe
     }
-
-    SKILLS {
+    admin_audit_log {
         uuid id PK
-        string name UK
-        string category "BACKEND | FRONTEND | DEVOPS | DATA_AI | MOBILE | METHODOLOGY"
-        text description
-        timestamp created_at
-    }
-
-    USER_SKILLS {
-        uuid user_id PK, FK
-        uuid skill_id PK, FK
-        int proficiency_level "CHECK: 1 a 5"
-        numeric years_of_experience
-    }
-
-    %% Project Service DB
-    PROJECTS ||--o{ PROJECT_REQUIREMENTS : "exige"
-
-    PROJECTS {
-        uuid id PK
-        string title
-        text description
-        uuid professor_id "Logical FK -> auth_db.users"
-        string status "DRAFT | PUBLISHED | ASSIGNED | COMPLETED | ARCHIVED"
-        int min_team_size "CHECK: > 0"
-        int max_team_size "CHECK: >= min_team_size"
-        string academic_year
-        timestamp submission_deadline
-        timestamp created_at
-        timestamp updated_at
-    }
-
-    PROJECT_REQUIREMENTS {
-        uuid id PK
-        uuid project_id FK
-        uuid skill_id "Logical FK -> auth_db.skills"
-        int minimum_level "CHECK: 1 a 5"
-        numeric weight "CHECK: 0.1 a 1.0"
-        boolean is_mandatory
-    }
-
-    %% Team Matching Service DB
-    TEAMS ||--o{ TEAM_MEMBERS : "comprend"
-    TEAMS ||--o{ MATCHING_SCORES : "evaluee par"
-
-    TEAMS {
-        uuid id PK
-        string name UK
-        uuid project_id "Logical FK -> project_db.projects"
-        uuid leader_id "Logical FK -> auth_db.users"
-        string status "FORMING | SUBMITTED | APPROVED | DISBANDED"
-        timestamp created_at
-        timestamp updated_at
-    }
-
-    TEAM_MEMBERS {
-        uuid id PK
-        uuid team_id FK
-        uuid student_id "Logical FK -> auth_db.users"
-        string role "LEADER | MEMBER"
-        timestamp joined_at
-    }
-
-    MATCHING_SCORES {
-        uuid id PK
-        uuid team_id FK
-        uuid project_id "Logical FK -> project_db.projects"
-        numeric overall_score "CHECK: 0.00 a 100.00"
-        boolean mandatory_skills_satisfied
-        jsonb score_breakdown
-        timestamp calculated_at
+        string adminEmail
+        string action
+        uuid targetId
     }
 ```
 
-### Détail des Entités par Base de Données
+#### student_db
 
-#### A. Base `auth_db` (Port: 5431)
-1. **`users`** :
-   - `id` (UUID, PK) : Identifiant unique de l'utilisateur.
-   - `email` (VARCHAR 180, UNIQUE) : Identifiant de connexion institutionnel.
-   - `password_hash` (VARCHAR 255) : Hash chiffré par BCrypt (ex: `$2a$10$...`).
-   - `first_name` & `last_name` (VARCHAR 100) : Nom et prénom de l'utilisateur.
-   - `role` (VARCHAR 30) : Rôle d'accès : `STUDENT`, `PROFESSOR`, ou `ADMIN`.
-   - `student_identifier` (VARCHAR 50, UNIQUE, NULLABLE) : Numéro d'étudiant / CNE pour les élèves ingénieurs.
-   - `bio` (TEXT) : Présentation personnelle, intérêts techniques et parcours.
-   - `created_at` & `updated_at` (TIMESTAMP) : Audit temporel.
-2. **`skills`** :
-   - `id` (UUID, PK) : Identifiant de la compétence.
-   - `name` (VARCHAR 100, UNIQUE) : Libellé standardisé (ex: `Java / Spring Boot`, `React.js`, `Docker & Kubernetes`, `Python / ML`).
-   - `category` (VARCHAR 50) : Domaine technique (`BACKEND`, `FRONTEND`, `DEVOPS`, `DATA_AI`, `MOBILE`, `METHODOLOGY`).
-   - `description` (TEXT) : Définition des compétences attendues.
-3. **`user_skills`** (Table de jointure porteuse d'attributs) :
-   - Clé composite (`user_id`, `skill_id`).
-   - `proficiency_level` (INT, 1 à 5) : Niveau déclaré (1=Débutant, 2=Élémentaire, 3=Intermédiaire, 4=Avancé, 5=Expert).
-   - `years_of_experience` (NUMERIC 3,1) : Années de pratique sur la technologie.
+```mermaid
+erDiagram
+    skills ||--o{ user_skills : "evaluee"
+    project_teams ||--o{ project_team_members : "compose"
+    project_teams ||--o{ team_tasks : "contient"
+    team_tasks ||--o{ team_mini_tasks : "decoupee"
+    module_visits {
+        uuid userId
+        uuid professorId
+        string module
+    }
+```
 
-#### B. Base `project_db` (Port: 5433)
-1. **`projects`** :
-   - `id` (UUID, PK) : Identifiant du sujet académique.
-   - `title` (VARCHAR 255) : Titre explicite du projet.
-   - `description` (TEXT) : Cahier des charges, livrables attendus et contexte pédagogique.
-   - `professor_id` (UUID) : Identifiant du professeur responsable (référence logique vers `auth_db.users`).
-   - `status` (VARCHAR 30) : Statut : `DRAFT` (Brouillon), `PUBLISHED` (Ouvert aux candidatures), `ASSIGNED` (Équipe validée), `COMPLETED` (Terminé).
-   - `min_team_size` & `max_team_size` (INT) : Encadrement de la taille du groupe (ex: min 2, max 4).
-   - `academic_year` (VARCHAR 9) : Année universitaire de référence (ex: `2026-2027`).
-   - `submission_deadline` (TIMESTAMP) : Date limite de candidature des équipes.
-2. **`project_requirements`** :
-   - `id` (UUID, PK) : Identifiant de l'exigence.
-   - `project_id` (UUID, FK) : Clé étrangère vers `projects`.
-   - `skill_id` (UUID) : Compétence requise (référence logique vers `auth_db.skills`).
-   - `minimum_level` (INT, 1 à 5) : Niveau minimum exigé au sein de l'équipe.
-   - `weight` (NUMERIC 3,2) : Coefficient de pondération dans le calcul du score (ex: 1.0 = critique, 0.5 = secondaire).
-   - `is_mandatory` (BOOLEAN) : Si `true`, l'absence de ce niveau dans l'équipe déclenche un veto bloquant.
-3. **`project_applications`** (dans le service professeur actuel) :
-   - `id`, `project_id`, `applicant_id` : Identifiants de la candidature, du sujet et du responsable étudiant.
-   - `member_ids` : Liste des membres de l'équipe sélectionnée, persistée au dépôt de la candidature.
-   - `status` : `PENDING`, `APPROVED` ou `REJECTED`; `decision_note` contient le retour communiqué à l'étudiant.
-   - `submitted_at`, `updated_at` : Dates de dépôt et de décision.
+#### prof_db
 
-#### C. Base `team_matching_db` (Port: 5434)
-1. **`teams`** :
-   - `id` (UUID, PK) : Identifiant de l'équipe.
-   - `name` (VARCHAR 120, UNIQUE) : Nom d'équipe choisi par les étudiants (ex: *CodeCrafters*).
-   - `project_id` (UUID, NULLABLE) : Projet ciblé ou assigné (référence logique vers `project_db.projects`).
-   - `leader_id` (UUID) : Étudiant créateur et chef d'équipe (référence logique vers `auth_db.users`).
-   - `status` (VARCHAR 30) : Statut : `FORMING` (En cours de constitution), `SUBMITTED` (Candidature déposée), `APPROVED` (Validée par l'enseignant), `DISBANDED` (Dissoute).
-2. **`team_members`** :
-   - `id` (UUID, PK) : Identifiant de l'adhésion.
-   - `team_id` (UUID, FK) : Équipe concernée.
-   - `student_id` (UUID) : Étudiant membre de l'équipe (référence logique vers `auth_db.users`).
-   - `role` (VARCHAR 30) : Rôle au sein du groupe (`LEADER` ou `MEMBER`).
-   - `joined_at` (TIMESTAMP) : Date d'intégration.
-3. **`matching_scores`** :
-   - `id` (UUID, PK) : Identifiant du résultat calculé.
-   - `team_id` (UUID, FK) : Équipe évaluée.
-   - `project_id` (UUID) : Projet évalué.
-   - `overall_score` (NUMERIC 5,2) : Score global d'adéquation en pourcentage (0.00% à 100.00%).
-   - `mandatory_skills_satisfied` (BOOLEAN) : `true` si tous les prérequis obligatoires sont satisfaits.
-   - `score_breakdown` (JSONB) : Détail complet pour chaque compétence (niveau d'équipe max, ratio obtenu, statut bloquant).
+```mermaid
+erDiagram
+    projects ||--o{ project_requirements : "exige"
+    projects ||--o{ project_milestones : "jalonne"
+    projects ||--o{ project_applications : "recoit"
+    projects ||--o{ project_visits : "consulte"
+    module_materials {
+        uuid professorId
+        string moduleName
+    }
+```
+
+#### chat_db
+
+```mermaid
+erDiagram
+    pulse_posts ||--o| pulse_files : "joint"
+    pulse_polls ||--o{ pulse_votes : "recoit"
+    pulse_profiles ||--o{ pulse_posts : "publie"
+    chat_messages {
+        uuid id PK
+        uuid projectId
+        uuid teamId
+        uuid senderId
+    }
+```
+
+`pulse_posts` contient à la fois les publications (`status` nul) et les idées (`status` renseigné), avec leurs J'aime et commentaires.
 
 ---
 
 ## 🎯 4. Diagramme des Cas d'Utilisation UML (Use Cases)
 
-Le diagramme ci-dessous modélise les interactions complètes entre les acteurs humains (**Étudiant**, **Professeur**, **Administrateur**), le sous-système de calcul (**Moteur Algorithmique**), ainsi que les relations de dépendance fonctionnelle standard **`«include»`** (inclusions systématiques) et **`«extend»`** (extensions conditionnelles déclenchées sous conditions spécifiques).
-
 ### Diagramme de Cas d'Utilisation Global
 
 ```mermaid
 flowchart LR
-    subgraph Acteurs["👥 Acteurs du Système"]
-        Etu["🎓 Étudiant (STUDENT)"]
-        Prof["👨‍🏫 Professeur (PROFESSOR)"]
-        Admin["🛡️ Administrateur (ADMIN)"]
-        System["⚙️ Moteur Algorithmique (Système)"]
-    end
-
-    subgraph Module_Securite["🔐 Module Sécurité & Profil"]
-        UC_Login(["S'authentifier (JWT)"])
-        UC_Profile(["Gérer son profil & bio"])
-        UC_Skills(["Déclarer compétences (1 à 5)"])
-        UC_Radar(["Visualiser Radar de compétences"])
-    end
-
-    subgraph Module_Projets["📁 Module Gestion des Sujets & PFE"]
-        UC_CreateProj(["Publier un sujet de projet / PFE"])
-        UC_DefReq(["Définir exigences pondérées (w_i)"])
-        UC_SetVeto(["Activer critère obligatoire (Veto)"])
-        UC_BrowseProj(["Consulter catalogue des sujets"])
-        UC_BrowsePfeRec(["Consulter sujets PFE recommandés (Feed)"])
-        UC_LockProj(["Verrouiller le sujet (Statut ASSIGNED)"])
-    end
-
-    subgraph Module_Equipes["👥 Module Constitution & Matching"]
-        UC_CreateTeam(["Créer une équipe (Leader)"])
-        UC_InviteMember(["Inviter / Ajouter des membres"])
-        UC_CheckTeamSize(["Contrôler quotas taille (min/max)"])
-        UC_SimMatch(["Simuler matching équipe-projet"])
-        UC_CalcScore(["Calculer score adéquation pondéré"])
-        UC_RecruitHelp(["Suggérer profils à recruter"])
-        UC_SubmitTeam(["Déposer candidature (Individuelle ou Équipe)"])
-    end
-
-    subgraph Module_Revue["📋 Module Revue & Décision Enseignant"]
-        UC_ReviewTeams(["Consulter classement des candidatures"])
-        UC_InspectBreakdown(["Analyser décomposition (Breakdown)"])
-        UC_ValidateTeam(["Approuver l'étudiant ou l'équipe"])
-        UC_RejectTeam(["Rejeter candidature avec motif"])
-    end
-
-    subgraph Module_Admin["⚙️ Module Administration & Supervision"]
-        UC_ManageUsers(["Gérer les utilisateurs (CRUD)"])
-        UC_ImportCSV(["Importer étudiants par lot (CSV)"])
-        UC_ManageSkills(["Gérer catalogue des compétences"])
-        UC_MonitorSystem(["Surveiller santé microservices"])
-    end
-
-    %% Associations Acteurs -> Cas d'utilisation principaux
-    Etu --> UC_Login
-    Etu --> UC_Profile
-    Etu --> UC_Skills
-    Etu --> UC_BrowseProj
-    Etu --> UC_BrowsePfeRec
-    Etu --> UC_CreateTeam
-    Etu --> UC_SimMatch
-    Etu --> UC_SubmitTeam
-
-    Prof --> UC_Login
-    Prof --> UC_Profile
-    Prof --> UC_CreateProj
-    Prof --> UC_ReviewTeams
-    Prof --> UC_ValidateTeam
-    Prof --> UC_RejectTeam
-
-    Admin --> UC_Login
-    Admin --> UC_ManageUsers
-    Admin --> UC_ManageSkills
-    Admin --> UC_MonitorSystem
-
-    %% Relations «include» (Inclusions obligatoires)
-    UC_Profile -.->|"«include»"| UC_Login
-    UC_Skills -.->|"«include»"| UC_Login
-    UC_CreateProj -.->|"«include»"| UC_Login
-    UC_CreateProj -.->|"«include»"| UC_DefReq
-    UC_CreateTeam -.->|"«include»"| UC_Login
-    UC_CreateTeam -.->|"«include»"| UC_InviteMember
-    UC_BrowsePfeRec -.->|"«include»"| UC_CalcScore
-    UC_SubmitTeam -.->|"«include»"| UC_CheckTeamSize
-    UC_SimMatch -.->|"«include»"| UC_CalcScore
-    UC_CalcScore --- System
-    UC_ReviewTeams -.->|"«include»"| UC_InspectBreakdown
-    UC_ValidateTeam -.->|"«include»"| UC_Login
-    UC_ManageUsers -.->|"«include»"| UC_Login
-    UC_ManageSkills -.->|"«include»"| UC_Login
-
-    %% Relations «extend» avec Points d'Extension & Conditions explicites
-    UC_Radar -.->|"«extend» [Condition: Profil complété]"| UC_Skills
-    UC_SetVeto -.->|"«extend» [Condition: Compétence critique]"| UC_DefReq
-    UC_RecruitHelp -.->|"«extend» [Condition: Veto activé ou Score < 70%]"| UC_SimMatch
-    UC_LockProj -.->|"«extend» [Condition: Quota max validé atteint]"| UC_ValidateTeam
-    UC_ImportCSV -.->|"«extend» [Condition: Fichier CSV conforme]"| UC_ManageUsers
+    S([Étudiant])
+    P([Professeur])
+    A([Admin])
+    CA([Admin campus])
+    S --> S1[Compétences, équipes et tâches]
+    S --> S2[Candidater à un projet]
+    S --> S3[Proposer, aimer et commenter des idées]
+    S --> CH[Chat de projet]
+    P --> P1[Gérer projets et supports]
+    P --> P2[Décider des candidatures]
+    P --> CH
+    A --> A1[Gérer les comptes]
+    CA --> C1[Publier annonces et sondages]
+    CA --> C2[Changer le statut des idées]
 ```
-
-### Grille d'Analyse des Relations Use Case
-
-| Cas d'Utilisation Source | Relation | Cas d'Utilisation Cible | Condition d'Extension / Déclencheur |
-| :--- | :--- | :--- | :--- |
-| **`UC_Skills` (Déclarer compétences)** | `«include»` | **`UC_Login`** | Un token JWT valide avec rôle `STUDENT` est obligatoire. |
-| **`UC_Radar` (Visualiser Radar)** | `«extend»` | **`UC_Skills`** | Condition : Déclenché lorsque l'étudiant a renseigné au moins 3 compétences. |
-| **`UC_CreateProj` (Publier sujet)** | `«include»` | **`UC_DefReq`** | Tout projet exige obligatoirement au moins une compétence pondérée ($w_i > 0$). |
-| **`UC_SetVeto` (Activer veto)** | `«extend»` | **`UC_DefReq`** | Condition : L'enseignant coche l'exigence comme critique (`isMandatory = true`). |
-| **`UC_SubmitTeam` (Candidater)** | `«include»` | **`UC_CheckTeamSize`**| Vérifie que l'équipe respecte : $\text{minTeamSize} \le |\text{membres}| \le \text{maxTeamSize}$ (1 pour PFE individuel). |
-| **`UC_BrowsePfeRec` (Recommandations PFE)** | `«include»` | **`UC_CalcScore`** | Évalue et classe automatiquement les sujets PFE ouverts selon les compétences de l'étudiant connecté. |
-| **`UC_SimMatch` (Simuler)** | `«include»` | **`UC_CalcScore`** | Exécution systématique du `SkillMatchingEngine` par le backend. |
-| **`UC_RecruitHelp` (Recommandation)**| `«extend»` | **`UC_SimMatch`** | Condition : Déclenché si une compétence obligatoire manque ou si le score est insuffisant. |
-| **`UC_LockProj` (Verrouiller projet)** | `«extend»` | **`UC_ValidateTeam`**| Condition : Déclenché automatiquement lorsque le nombre d'équipes approuvées atteint le quota. |
-| **`UC_ImportCSV` (Import en masse)** | `«extend»` | **`UC_ManageUsers`**| Condition : Déclenché si l'administrateur téléverse un fichier CSV institutionnel. |
 
 ---
 
@@ -465,22 +264,11 @@ Pour orienter un étudiant vers les sujets PFE les plus pertinents par rapport �
 Chaque utilisateur accède à un espace personnalisé selon son rôle JWT (`STUDENT`, `PROFESSOR`, `ADMIN`).
 
 ```mermaid
-flowchart LR
-    subgraph Acteurs["Acteurs du Système"]
-        Etu["Étudiant (STUDENT)"]
-        Prof["Professeur (PROFESSOR)"]
-        Admin["Administrateur (ADMIN)"]
-    end
-
-    subgraph Espaces["Espaces Dédiés (Front-End)"]
-        DashEtu["Dashboard Étudiant\n- Profil & Radar de Compétences\n- Mes Équipes & Invitations\n- Catalogue Sujets & Matching Studio\n- Candidatures & Résultats"]
-        DashProf["Dashboard Professeur\n- Création & Gestion des Sujets\n- Configuration des Exigences & Veto\n- Revue des Équipes Candidates\n- Validation / Refus & Suivi"]
-        DashAdmin["Dashboard Administrateur\n- Statistiques & Métriques Globales\n- Gestion des Utilisateurs (CRUD)\n- Référentiel des Compétences\n- Paramétrage des Campagnes"]
-    end
-
-    Etu --> DashEtu
-    Prof --> DashProf
-    Admin --> DashAdmin
+flowchart TD
+    L[Connexion] --> R{Rôle}
+    R -->|STUDENT| S[Dashboard Étudiant]
+    R -->|PROFESSOR| P[Dashboard Professeur]
+    R -->|ADMIN ou CAMPUS_ADMIN| A[Dashboard Admin]
 ```
 
 ---
@@ -572,117 +360,49 @@ L'espace administrateur assure la gouvernance de la plateforme, la gestion des r
 
 4. **Monitoring & Santé de l'Écosystème Microservices** :
    - État de santé des instances enregistrées sur Eureka (`UP` / `DOWN`).
-   - Surveillance de l'état des 3 bases de données PostgreSQL.
-   - Suivi de la connectivité du cluster Kafka et des topics actifs (`emsicollab.projects.v1`, etc.).
+   - Surveillance de l’état des bases MariaDB (une par service).
 
 ---
 
 ## 🔄 7. Diagrammes de Séquence & Cycles de Vie
 
-### Diagramme de Séquence Événementiel avec Alternatives (Alt / Else)
-
-Ce diagramme illustre le parcours de bout en bout avec gestion des cas de succès, des blocages de veto et des décisions d'arbitrage de l'enseignant.
+### Diagramme de Séquence : candidature à un projet
 
 ```mermaid
 sequenceDiagram
-    autonumber
-    actor Prof as 👨‍🏫 Professeur
-    actor EtuLeader as 🎓 Étudiant (Leader)
-    participant Front as 💻 Frontend React SPA (:5173)
-    participant Gateway as 🚪 API Gateway (:8080)
-    participant AuthSvc as 🔐 auth-service (:8081)
-    participant ProjSvc as 📁 project-service (:8082)
-    participant MatchSvc as ⚙️ team-matching-service (:8083)
-    participant Kafka as 📨 Apache Kafka (:9092)
-
-    Note over Prof, ProjSvc: Phase 1 : Publication du Sujet avec Exigences & Veto
-    Prof->>Front: Saisie du projet + compétences requises (poids w_i, isMandatory)
-    Front->>Gateway: POST /api/v1/projects (Bearer JWT)
-    Gateway->>Gateway: Valide JWT & extrait (X-User-Id, X-User-Role=PROFESSOR)
-    Gateway->>ProjSvc: Reroute requête avec en-têtes d'identité
-    ProjSvc->>ProjSvc: Sauvegarde projet & contraintes dans project_db
-    ProjSvc->>Kafka: Publie ProjectCreatedEvent (Topic: emsicollab.projects.v1)
-    ProjSvc-->>Front: 201 Created (ProjectDto)
-    Kafka-->>MatchSvc: Consomme événement (Mise en cache du nouveau sujet)
-
-    Note over EtuLeader, MatchSvc: Phase 2 : Constitution de l'Équipe & Candidature
-    EtuLeader->>Front: Crée l'équipe 'CodeCrafters' & ajoute les étudiants
-    Front->>Gateway: POST /api/v1/teams
-    Gateway->>MatchSvc: Reroute avec X-User-Id du leader
-    MatchSvc->>MatchSvc: Enregistre équipe (Statut: FORMING) dans team_matching_db
-    MatchSvc-->>Front: 201 Created (TeamDto)
-
-    Note over EtuLeader, MatchSvc: Phase 3 : Calcul Algorithmique de Matching
-    EtuLeader->>Front: Lance la simulation d'affinité pour le projet
-    Front->>Gateway: POST /api/v1/matching/calculate?teamId=...&projectId=...
-    Gateway->>MatchSvc: Reroute vers MatchingController
-    MatchSvc->>ProjSvc: GET /api/v1/projects/{id} (via OpenFeign)
-    ProjSvc-->>MatchSvc: Exigences techniques {skillId, minLevel, weight, isMandatory}
-    loop Pour chaque membre de l'équipe
-        MatchSvc->>AuthSvc: GET /api/v1/users/{memberId} (via OpenFeign)
-        AuthSvc-->>MatchSvc: Profil & matrice de compétences {skillId, level}
-    end
-    MatchSvc->>MatchSvc: Exécute SkillMatchingEngine : L_team = max(niveau)
-
-    alt Compétences obligatoires satisfaites (isMandatory = true et L_team >= L_req)
-        MatchSvc->>MatchSvc: Calcule Score Global Pondéré (0 à 100%)
-        MatchSvc->>MatchSvc: Attribue statut (EXCELLENT, GOOD ou MODERATE)
-    else Compétence obligatoire manquante (L_team < L_req)
-        MatchSvc->>MatchSvc: Déclenche Veto : statut BLOCKED_MANDATORY_MISSING
-        MatchSvc->>MatchSvc: Identifie les compétences bloquantes et profils à recruter
-    end
-    MatchSvc->>MatchSvc: Sauvegarde score & breakdown JSONB dans matching_scores
-    MatchSvc-->>Front: 200 OK (MatchResultDto)
-
-    Note over EtuLeader, Prof: Phase 4 : Soumission et Décision Enseignant
-    EtuLeader->>Front: Valide et soumet la candidature de l'équipe
-    Front->>Gateway: PUT /api/v1/teams/{id}/submit
-    Gateway->>MatchSvc: Statut passe à SUBMITTED
-    Prof->>Front: Ouvre son Dashboard Professeur
-    Front->>Gateway: GET /api/v1/matching/project/{projectId}
-    Gateway->>MatchSvc: Récupère les équipes candidates ordonnées par score
-    MatchSvc-->>Front: Classement des équipes (Scores, Statuts, Veto)
-
-    alt Le professeur approuve l'équipe
-        Prof->>Front: Clique sur 'Approuver la candidature'
-        Front->>Gateway: PUT /api/v1/teams/{id}/approve
-        Gateway->>MatchSvc: Statut mis à APPROVED
-        MatchSvc->>Kafka: Publie TeamApprovedEvent
-        Kafka-->>ProjSvc: Consomme événement & vérifie quotas
-        MatchSvc-->>Front: Confirmation validation (200 OK)
-    else Le professeur refuse ou demande un réajustement
-        Prof->>Front: Clique sur 'Rejeter avec motif'
-        Front->>Gateway: PUT /api/v1/teams/{id}/reject
-        Gateway->>MatchSvc: Statut remis à FORMING (Ajustement requis)
-        MatchSvc-->>Front: Notification transmise à l'équipe
+    actor E as Étudiant
+    actor P as Professeur
+    participant G as gateway
+    participant PS as prof-service
+    E->>G: POST /api/v1/projects/{id}/applications
+    G->>PS: routage
+    PS-->>E: candidature PENDING
+    P->>G: PATCH /api/v1/projects/applications/{id}/decision
+    G->>PS: routage
+    alt acceptée
+        PS-->>P: APPROVED
+    else refusée
+        PS-->>P: REJECTED
     end
 ```
 
-### Diagramme d'États : Cycles de Vie Projet et Équipe
+### Diagramme d'États
 
 ```mermaid
 stateDiagram-v2
-    direction TB
+    [*] --> DRAFT
+    DRAFT --> PUBLISHED
+    PUBLISHED --> ASSIGNED
+    ASSIGNED --> PUBLISHED : aucune équipe active
+    ASSIGNED --> COMPLETED
+    COMPLETED --> ARCHIVED
+```
 
-    state "Cycle de Vie d'un Projet Académique" as ProjModel {
-        [*] --> DRAFT : Création par l'enseignant
-        DRAFT --> PUBLISHED : Validation des exigences & quotas
-        PUBLISHED --> ASSIGNED : Équipe candidate approuvée
-        ASSIGNED --> IN_PROGRESS : Démarrage du semestre
-        IN_PROGRESS --> COMPLETED : Soutenance et évaluation finale
-        COMPLETED --> ARCHIVED : Fin d'année universitaire
-        PUBLISHED --> CANCELLED : Annulation par l'enseignant
-    }
-
-    state "Cycle de Vie d'une Équipe Étudiante" as TeamModel {
-        [*] --> FORMING : Création par le leader
-        FORMING --> FORMING : Ajout / Retrait de membres
-        FORMING --> SUBMITTED : Candidature déposée (Taille min/max valide)
-        SUBMITTED --> APPROVED : Validation par l'enseignant (Score suffisant)
-        SUBMITTED --> FORMING : Refus avec motif (Réajustement compétences)
-        FORMING --> DISBANDED : Dissolution volontaire
-        APPROVED --> COMPLETED_TEAM : Projet soutenu et validé
-    }
+```mermaid
+stateDiagram-v2
+    [*] --> PAS_ENCORE
+    PAS_ENCORE --> EN_COURS
+    EN_COURS --> FINI
 ```
 
 ---
@@ -735,74 +455,27 @@ Le tableau de bord calcule le score pondéré à partir des compétences déclar
 
 ## 🌿 9. Architecture Monorepo & Stratégie Git
 
-Pour garantir une collaboration fluide, éliminer le cloisonnement de code et faciliter l'intégration continue, le projet **EMSICollab** est structuré sous forme de **Monorepo centralisé sur la branche unique `main`**. Les anciennes branches d'équipes (`frontend`, `backend`, `devops`) ont été consolidées et supprimées afin de réunir tous les modules au sein d'une seule source de vérité.
-
 ### Structure du Repository Monorepo
 
 ```text
-emsicollab/
-├── frontend/                   # Application Web React 18 / Vite / Tailwind CSS
-│   ├── src/
-│   │   ├── api/                # Client Axios configuré, JWT & intercepteurs
-│   │   ├── assets/             # Logos officiels EMSI & EMSICollab, illustrations
-│   │   ├── components/         # Barre EMSI (EmsiBar), Navbar, FoldText GSAP, ProtectedRoute
-│   │   ├── context/            # AuthContext (gestion session, token, login/logout)
-│   │   └── pages/              # Écran de connexion (LoginPage) & Dashboard multi-rôles
-│   ├── package.json            # Dépendances npm (emsicollab-frontend)
-│   └── vite.config.js          # Serveur de développement Vite (:5173)
-├── backend/                    # Microservices Spring Boot 3 & Maven Multi-modules (Java 21)
-│   ├── pom.xml                 # POM parent multi-modules (Java 21, Spring Boot 3.3.4, JJWT)
-│   └── auth-service/           # Microservice Auth, JWT, Sécurité, Profils & Compétences (:8081)
-│       └── src/main/java/      # Contrôleurs REST, Modèles (User, Skill), Repositories, DataInitializer
-├── docker/                     # Orchestration Infrastructure & Bases de Données
-│   ├── docker-compose.yml      # 3 instances PostgreSQL isolées (auth :5431, proj :5433, team :5434)
-│   └── init-sql/               # Scripts SQL d'initialisation (01-auth-init.sql)
-├── ABOUT.md                    # Présentation détaillée et contexte institutionnel EMSI
-└── README.md                   # Documentation maîtresse unifiée
+SmartCollab/
+├── frontend/
+├── gateway-service/backend/
+├── auth-service/backend/
+├── admin-service/backend/
+├── student-service/backend/
+├── prof-service/backend/
+├── chat-service/backend/
+├── docker/
+├── scripts/
+└── pom.xml
 ```
 
 ```mermaid
-gitGraph
-    commit id: "Initial Documentation"
-    commit id: "Consolidation Monorepo sur main"
-    branch feat/auth-v1
-    checkout feat/auth-v1
-    commit id: "auth-service & JWT Security"
-    commit id: "Frontend UI EMSI & Dashboard"
-    checkout main
-    merge feat/auth-v1 id: "Merge Auth V1 into main"
-    branch feat/project-matching
-    checkout feat/project-matching
-    commit id: "project-service & matching-engine"
-    checkout main
-    merge feat/project-matching id: "Sprint 2 Release"
+flowchart LR
+    F[branche feature] -->|pull request| M[main]
+    M -->|git pull --rebase| F
 ```
-
-### Workflow de Développement au Quotidien (Trunk-Based / Feature Branches)
-
-Tout le travail d'équipe part désormais directement de la branche **`main`** :
-
-1. **Cloner le repository** :
-   ```bash
-   git clone https://github.com/Arhrid-Hamza/SmartCollab.git emsicollab
-   cd emsicollab
-   ```
-2. **S'assurer d'être à jour sur `main`** :
-   ```bash
-   git checkout main
-   git pull origin main
-   ```
-3. **Créer une branche de fonctionnalité courte durée** :
-   ```bash
-   git checkout -b feat/nom-de-votre-fonctionnalite
-   ```
-4. **Développer, committer et pousser** :
-   ```bash
-   git add .
-   git commit -m "feat(scope): description claire de l'ajout"
-   git push -u origin feat/nom-de-votre-fonctionnalite
-   ```
-5. **Ouvrir une Pull Request (PR)** sur GitHub avec `main` comme cible de fusion. Après revue par les pairs, la PR est fusionnée directement dans `main`.
 
 ---
 
@@ -810,25 +483,6 @@ Tout le travail d'équipe part désormais directement de la branche **`main`** :
 
 Le développement est articulé par pôle d'expertise technique dans les dossiers respectifs du monorepo.
 
-```mermaid
-flowchart TD
-    subgraph Pôle_Front["💻 Pôle Front-End (Dossier: frontend/)"]
-        F1["✅ Écran de Connexion EMSI\n- Charte verte #15885a & EmsiBar\n- Titre FoldText GSAP & logo EMSICollab\n- Validation du domaine @emsi-edu.ma"]
-        F2["✅ Session & Dashboard Multi-Rôles\n- AuthContext, token JWT & intercepteur Axios\n- Vue adaptative Étudiant / Professeur / Admin\n- Déconnexion et protection des routes"]
-        F3["⏳ En cours : Profil Étudiant & Studio PFE\n- Radar d'expertise de compétences\n- Éditeur de sujets professeur & veto\n- Simulateur de matching d'équipe"]
-    end
-
-    subgraph Pôle_Back["⚙️ Pôle Back-End (Dossier: backend/)"]
-        B1["✅ auth-service (:8081)\n- Modèles User, Skill, UserSkill\n- Sécurité Spring Security 6 & JJWT 0.12.6\n- DataInitializer : 3 comptes EMSI & 8 skills"]
-        B2["⏳ project-service (:8082)\n- Cycle de vie des sujets PFE & projets\n- Quotas min/max et exigences techniques\n- Événements Kafka (Topic: emsicollab.projects.v1)"]
-        B3["⏳ team-matching-service (:8083)\n- Algorithme SkillMatchingEngine & Veto\n- Recommandation PFE personnalisée\n- Communication synchrone OpenFeign"]
-    end
-
-    subgraph Pôle_DevOps["🐳 Pôle DevOps & Infra (Dossier: docker/)"]
-        D1["✅ Multi-DBs PostgreSQL\n- auth_db (:5431) + script 01-auth-init.sql\n- project_db (:5433)\n- team_matching_db (:5434)"]
-        D2["⏳ Orchestration & Messaging\n- Broker Apache Kafka KRaft (:9092)\n- Profils Spring Cloud Config (:8888)\n- Enregistrement Eureka & Gateway"]
-    end
-```
 
 ### Matrice RACI des Chantiers Techniques
 
