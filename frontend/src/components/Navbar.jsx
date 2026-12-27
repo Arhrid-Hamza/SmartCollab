@@ -1,7 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { useAuth } from '../context/AuthContext';
 import { AnimatePresence, motion } from 'motion/react';
-import { LogOut, Bell, ArrowLeft, Search, ShieldCheck, BookOpen, GraduationCap, Activity, MessagesSquare } from 'lucide-react';
+import { LogOut, Bell, ArrowLeft, Search, ShieldCheck, BookOpen, GraduationCap, Activity, BarChart3, MessagesSquare } from 'lucide-react';
 import { EmsiBar, EMSI_GREEN } from './EmsiBar';
 import { AnimatedWelcome } from './AnimatedWelcome';
 import PillNav from './PillNav';
@@ -65,7 +65,7 @@ const SearchBar = ({ value, onChange, placeholder, loading = false }) => (
 export const Navbar = ({ onBack, onHome, moduleNav, hideSearch = false, search = '', onSearch, searchPlaceholder = 'Rechercher…', searchLoading = false, accentHue = null, notificationCount = 0, onNotifications }) => {
   const { user, logout } = useAuth();
   const [pulse, setPulse] = useState(false);
-  const pulsePage = pulse && <CampusPulse canPublish={user?.role === 'CAMPUS_ADMIN'} onClose={() => setPulse(false)} />;
+  const pulsePage = pulse && <CampusPulse canPublish={user?.role === 'CAMPUS_ADMIN'} initialView={pulse === 'insights' ? 'insights' : 'menu'} onClose={() => setPulse(false)} />;
   // Page d'un module : la barre et le pill nav prennent la couleur (teinte) de la carte sur laquelle l'étudiant a cliqué
   const accent = accentHue !== null && accentHue !== undefined ? `hsl(${accentHue} 68% 30%)` : null;
 
@@ -148,11 +148,15 @@ export const Navbar = ({ onBack, onHome, moduleNav, hideSearch = false, search =
             ) : (
               <motion.div key="icons" {...swap} className="flex items-center gap-1">
                 {user.role === 'CAMPUS_ADMIN' ? (
-                  <button type="button" onClick={() => setPulse(true)} className="inline-flex items-center gap-2 px-4 py-2 rounded-full bg-white/15 hover:bg-white/25 text-white text-sm font-semibold transition-colors">
-                    <Activity className="w-4 h-4" /> Campus Pulse
-                  </button>
-                ) : notificationButton}
-                {logoutButton}
+                  <ModuleMenu
+                    items={[
+                      { key: 'pulse', label: 'Campus Pulse', icon: Activity },
+                      { key: 'insights', label: 'Pulse Insights', icon: BarChart3 },
+                      { key: 'logout', label: 'Se déconnecter', icon: LogOut },
+                    ]}
+                    onSelect={(key) => (key === 'logout' ? logout() : setPulse(key))}
+                  />
+                ) : <>{notificationButton}{logoutButton}</>}
               </motion.div>
             )}
           </AnimatePresence>

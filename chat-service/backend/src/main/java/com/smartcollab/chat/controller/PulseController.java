@@ -58,7 +58,7 @@ public class PulseController {
         remember(uid, viewer);
         boolean admin = auth.getAuthorities().stream().anyMatch(a -> a.getAuthority().equals("ROLE_CAMPUS_ADMIN"));
         List<PostDto> list = posts.findByCampusOrderByCreatedAtDesc(campus).stream()
-                .filter(p -> (p.status != null) == ideas)
+                .filter(p -> "DONE".equals(kind) ? p.sourceId != null : p.sourceId == null && (p.status != null) == ideas)
                 // idées : les plus aimées d'abord (le tri stable garde la date en cas d'égalité)
                 .sorted(Comparator.comparingInt((PulsePost p) -> ideas ? -p.likes.size() : 0))
                 .limit(ideas ? Long.MAX_VALUE : 50).map(p -> new PostDto(p.category, p.title, p.status, used(p.edits), 
@@ -74,7 +74,27 @@ public class PulseController {
         ids.remove(null);
         Map<String, PulseProfile> people = new HashMap<>();
         profiles.findAllById(ids).forEach(x -> people.put(x.userId, x));
-        return Map.of("me", uid, "campus", campus, "posts", list, "people", people);
+        // statistiques "You Said, We Did", calculées sur tout le campus
+        List<PulsePost> all = posts.findByCampusOrderByCreatedAtDesc(campus);
+        Set<String> participants = new HashSet<>();
+        Set<String> admins = new HashSet<>();
+        Map<Long, String> sources = new HashMap<>();
+        List<Long> published = new ArrayList<>();
+        for (PulsePost p : all) {
+            if (p.status == null) admins.add(p.authorId); else participants.add(p.authorId);
+            participants.addAll(p.likes);
+            p.comments.forEach(c -> participants.add(c.authorId));
+            if (p.sourceId != null) {
+                published.add(p.sourceId);
+                sources.put(p.id, p.sourceAuthorId);
+            }
+        }
+        participants.removeAll(admins);
+        Map<String, Object> stats = Map.of("participants", participants.size(),
+                "ideas", all.stream().filter(p -> p.status != null).count(),
+                "actions", all.stream().filter(p -> "IMPLEMENTED".equals(p.status)).count());
+        return Map.of("me", uid, "campus", campus, "posts", list, "people", people,
+                "stats", stats, "published", published, "sources", sources);
     }
 
     @PostMapping(consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
@@ -98,6 +118,24 @@ public class PulseController {
         if (!List.of("PRODUCTIVITY", "ENGINEERING", "UX", "CULTURE", "PROCESS").contains(category))
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Catégorie invalide");
         p.category = category;
+        create(p, clean(new Text(content), 4000), file, auth);
+    }
+
+    @PostMapping(path = "/{id}/done", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    @PreAuthorize("hasRole('CAMPUS_ADMIN')")
+    @Transactional
+    public void done(@PathVariable("id") Long id, @RequestParam("title") String title, @RequestParam("content") String content,
+                     @RequestParam(name = "file", required = false) MultipartFile file, Authentication auth) throws IOException {
+        PulsePost idea = find(id, me(auth));
+        if (!"IMPLEMENTED".equals(idea.status)) throw new ResponseStatusException(HttpStatus.BAD_REQUEST);
+        if (posts.findByCampusOrderByCreatedAtDesc(idea.campus).stream().anyMatch(p -> id.equals(p.sourceId)))
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Déjà publié");
+        if (file != null && !String.valueOf(file.getOriginalFilename()).toLowerCase(Locale.ROOT).matches(".*\\.(png|jpe?g|gif|webp)"))
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Image uniquement");
+        PulsePost p = new PulsePost();
+        p.title = clean(new Text(title), 200);
+        p.sourceId = id;
+        p.sourceAuthorId = idea.authorId;
         create(p, clean(new Text(content), 4000), file, auth);
     }
 
@@ -181,7 +219,7 @@ public class PulseController {
         mayManage(p, auth);
         p.edits = next(p.edits);
         p.content = clean(new Text(body.content()), 4000);
-        if (p.status != null) p.title = clean(new Text(body.title()), 200);
+        if (p.status != null || p.sourceId != null) p.title = clean(new Text(body.title()), 200);
         save(p);
     }
 

@@ -2,11 +2,13 @@ import React, { useCallback, useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { motion } from 'motion/react';
 import { Client } from '@stomp/stompjs';
-import { ArrowLeft, ArrowRight, Heart, MessageCircle, Megaphone, PenLine, Newspaper, BarChart3, Send, Paperclip, Trash2, FileText, Pencil, Loader2, Lightbulb } from 'lucide-react';
+import { ArrowLeft, ArrowRight, Heart, MessageCircle, Megaphone, PenLine, Newspaper, BarChart3, Send, Paperclip, Trash2, FileText, Pencil, Loader2, Lightbulb, CheckCircle2 } from 'lucide-react';
 import api, { API_ORIGIN, assetUrl } from '../api/client';
 import { EmsiBar } from './EmsiBar';
 import { ConfirmDialog } from './ConfirmDialog';
 import { PulsePolls } from './PulsePolls';
+import { YsForm, YsPage } from './YouSaidWeDid';
+import { PulseInsights } from './PulseInsights';
 import appLogo from '../assets/emsicollab-logo.png';
 
 const date = (d) => new Date(d).toLocaleString('fr-FR', { dateStyle: 'medium', timeStyle: 'short' });
@@ -94,10 +96,30 @@ const IdeaBulb = () => (
   </svg>
 );
 
+// Squelettes affichés pendant le chargement
+const Bone = ({ className }) => <div className={`animate-pulse rounded-full bg-[#d3ecdf] ${className}`} />;
+const Person = ({ children }) => (
+  <div className="flex items-center gap-3">
+    <Bone className="h-10 w-10 shrink-0" />
+    <div className="flex-1 space-y-2"><Bone className="h-3 w-32" /><Bone className="h-2.5 w-20" /></div>
+    {children}
+  </div>
+);
+const CardSkeletons = () => (
+  <div role="status" aria-label="Chargement des idées" className="space-y-5">
+    {[0, 1, 2].map((i) => (
+      <div key={i} className="space-y-4 rounded-2xl bg-white p-5 shadow-sm">
+        <Person />
+        <Bone className="h-5 w-28" /><Bone className="h-4 w-1/2" /><Bone className="h-3 w-3/4" />
+      </div>
+    ))}
+  </div>
+);
+
 const panel = 'rounded-2xl bg-white p-5 shadow-sm';
 
 // Colonne de droite : classement, catégories et « mes idées » (étudiants)
-const IdeasAside = ({ ideas, people, me, isStudent, mine, onToggleMine }) => {
+const IdeasAside = ({ ideas, people, me, isStudent, mine, onToggleMine, loading }) => {
   const [all, setAll] = useState(false);
   // somme des J'aime de toutes les idées de chaque auteur
   const totals = {};
@@ -107,13 +129,14 @@ const IdeasAside = ({ ideas, people, me, isStudent, mine, onToggleMine }) => {
   });
   const ranking = Object.values(totals).sort((a, b) => b.likes - a.likes || a.name.localeCompare(b.name));
   return (
-    <aside className="space-y-4">
+    <aside className="space-y-4 xl:min-h-0 xl:overflow-y-auto xl:[scrollbar-width:none]">
       <section className={panel}>
         <div className="mb-3 flex items-center justify-between gap-2">
           <h2 className="font-bold">Top contributeurs</h2>
           {ranking.length > 5 && <button type="button" onClick={() => setAll(!all)} className="text-sm font-semibold text-[#15885a]">{all ? 'Réduire' : 'Voir tout'}</button>}
         </div>
-        {ranking.length === 0 && <p className="text-sm text-slate-500">Aucun contributeur pour le moment.</p>}
+        {loading && <div role="status" aria-label="Chargement des contributeurs" className="space-y-5 py-1">{[0, 1, 2].map((i) => <Person key={i}><Bone className="h-3 w-6" /></Person>)}</div>}
+        {ideas && ranking.length === 0 && <p className="text-sm text-slate-500">Aucun contributeur pour le moment.</p>}
         <ol className="max-h-96 divide-y divide-[#eaf4ef] overflow-y-auto">
           {(all ? ranking : ranking.slice(0, 5)).map((t, i) => (
             <li key={t.id} className="flex items-center gap-3 py-2.5 text-sm">
@@ -146,7 +169,7 @@ const IdeasAside = ({ ideas, people, me, isStudent, mine, onToggleMine }) => {
 };
 
 // Recherche, filtres et tri des idées (admin et étudiants)
-const IdeasBoard = ({ ideas, renderIdea, mine, me }) => {
+const IdeasBoard = ({ ideas, renderIdea, mine, me, loading }) => {
   const [search, setSearch] = useState('');
   const [category, setCategory] = useState('');
   const [status, setStatus] = useState('');
@@ -174,7 +197,7 @@ const IdeasBoard = ({ ideas, renderIdea, mine, me }) => {
         </select>
       </div>
       {ideas && shown.length === 0 && <p className="py-16 text-center text-slate-500">{mine && !ideas.some((p) => p.authorId === me) ? 'Vous n’avez pas encore proposé d’idée.' : ideas.length ? 'Aucune idée ne correspond.' : 'Il n’y a rien pour le moment.'}</p>}
-      {shown.map(renderIdea)}
+      <div className="space-y-5 xl:min-h-0 xl:flex-1 xl:overflow-y-auto xl:pb-2 xl:pr-3 xl:[scrollbar-color:#15885a_#d3ecdf] xl:[scrollbar-width:thin]">{loading ? <CardSkeletons /> : shown.map(renderIdea)}</div>
     </>
   );
 };
@@ -236,7 +259,7 @@ const Editor = ({ initialTitle, initial, max, used, onSave, onClose }) => {
   );
 };
 
-const PostCard = ({ p, me, post, people, canManage, onDelete, onRefresh }) => {
+const PostCard = ({ p, me, post, people, canManage, onDelete, onRefresh, ys }) => {
   const [editing, setEditing] = useState(null); // 'post' ou la date du commentaire
   const [removing, setRemoving] = useState(null); // date du commentaire à supprimer
   const [failed, setFailed] = useState(false);
@@ -339,9 +362,9 @@ const PostCard = ({ p, me, post, people, canManage, onDelete, onRefresh }) => {
               )}
             </div>
           )}
-          {idea && editing !== 'post' && <h3 className="mt-3 text-xl font-extrabold">{p.title}</h3>}
+          {p.title && editing !== 'post' && <h3 className="mt-3 text-xl font-extrabold">{p.title}</h3>}
           {editing === 'post'
-            ? <Editor initialTitle={idea ? p.title : undefined} initial={p.content} max={4000} used={p.edits} onClose={() => setEditing(null)} onSave={(t, title) => post(`/chat/pulse/${p.id}`, t, { title }, 'put')} />
+            ? <Editor initialTitle={p.title ?? undefined} initial={p.content} max={4000} used={p.edits} onClose={() => setEditing(null)} onSave={(t, title) => post(`/chat/pulse/${p.id}`, t, { title }, 'put')} />
             : <p className="my-3 whitespace-pre-wrap break-words">{p.content}</p>}
           {p.fileName && <Attachment id={p.id} name={p.fileName} />}
           <div className="flex gap-5 text-sm font-semibold">
@@ -359,20 +382,24 @@ const PostCard = ({ p, me, post, people, canManage, onDelete, onRefresh }) => {
   );
 };
 
-export const CampusPulse = ({ canPublish, onClose }) => {
+export const CampusPulse = ({ canPublish, onClose, initialView = 'menu' }) => {
   const [feed, setFeed] = useState(null);
   const [error, setError] = useState('');
-  const [view, setView] = useState('menu'); // menu > feed > kind > write | poll, ou feed > list
+  const [focus, setFocus] = useState(null); // carte ouverte depuis Pulse Insights
+  const [view, setView] = useState(initialView); // menu > feed > kind > write | poll, ou feed > list
+  useEffect(() => { setFocus((f) => (f?.view === view ? f : null)); }, [view]);
   const [tick, setTick] = useState(0);
   const [pollCount, setPollCount] = useState(null);
   const [toDelete, setToDelete] = useState(null);
   const [mine, setMine] = useState(false); // filtre « mes idées »
+  const [ysIdea, setYsIdea] = useState(null); // idée en cours de publication "We Did"
 
   const load = useCallback(async () => {
     try {
       const [a, b] = await Promise.all([api.get('/chat/pulse'), api.get('/chat/pulse', { params: { kind: 'IDEA' } })]);
+      const d = await api.get('/chat/pulse', { params: { kind: 'DONE' } });
       // publications et idées restent séparées, quelle que soit la réponse du serveur
-      setFeed({ ...a.data, posts: a.data.posts.filter((p) => !p.status), ideas: b.data.posts.filter((p) => p.status), people: { ...a.data.people, ...b.data.people } });
+      setFeed({ ...a.data, posts: a.data.posts.filter((p) => !p.status), ideas: b.data.posts.filter((p) => p.status && !d.data.published.includes(p.id)), done: d.data.posts, allIdeas: b.data.posts.filter((p) => p.status), sources: d.data.sources, stats: d.data.stats, published: d.data.published, people: { ...a.data.people, ...b.data.people, ...d.data.people } });
       setError('');
     } catch {
       setError('Impossible de charger les publications.');
@@ -410,6 +437,10 @@ export const CampusPulse = ({ canPublish, onClose }) => {
   };
 
   // l'étudiant n'a pas de choix à faire dans le feed : il arrive directement sur les publications
+  const focusId = focus?.view === view ? focus.id : null;
+  const open = (to, id) => { setFocus({ view: to, id }); setView(to); };
+  const only = (list) => (focusId ? list?.filter((p) => p.id === focusId) : list);
+  const showAll = focusId && <button type="button" onClick={() => setFocus(null)} className="self-start rounded-full bg-white px-4 py-2 text-sm font-bold text-[#15885a] shadow-sm">Voir tout</button>;
   const screen = view === 'feed' && !canPublish ? 'list' : view;
   const inIdeas = screen === 'ideas' || screen === 'newIdea';
   const sendIdea = async (title, content, file, category) => {
@@ -428,6 +459,9 @@ export const CampusPulse = ({ canPublish, onClose }) => {
   };
 
   const back = () => {
+    if (focusId) { setFocus(null); return setView('insights'); }
+    if (screen === 'insights') return onClose();
+    if (screen === 'done') return setView('menu');
     if (screen === 'newIdea') return setView('ideas');
     if (screen === 'ideas') return setView('menu');
     if (screen === 'write' || screen === 'poll') setView('kind');
@@ -469,19 +503,25 @@ export const CampusPulse = ({ canPublish, onClose }) => {
       </EmsiBar>
       {toDelete !== null && <ConfirmDialog title="Supprimer la publication ?" text="Ses J’aime et ses commentaires seront aussi supprimés." onConfirm={remove} onCancel={() => setToDelete(null)} />}
       <div className="flex min-h-0 flex-1">
+        {screen !== 'insights' && (
         <aside className="flex w-40 shrink-0 flex-col bg-[#0c2a1e] p-3 text-white sm:w-64 sm:p-5">
           <h2 className="mb-5 text-2xl font-extrabold">Menu</h2>
-          <button type="button" onClick={() => setView('feed')} aria-current={screen !== 'menu' && !inIdeas ? 'page' : undefined}
-            className={`flex items-center gap-3 rounded-2xl px-4 py-3.5 text-sm font-semibold transition-colors ${screen !== 'menu' && !inIdeas ? 'bg-[#15885a]' : 'bg-white/10 hover:bg-white/20'}`}>
+          <button type="button" onClick={() => setView('feed')} aria-current={screen !== 'menu' && screen !== 'done' && screen !== 'insights' && !inIdeas ? 'page' : undefined}
+            className={`flex items-center gap-3 rounded-2xl px-4 py-3.5 text-sm font-semibold transition-colors ${screen !== 'menu' && screen !== 'done' && screen !== 'insights' && !inIdeas ? 'bg-[#15885a]' : 'bg-white/10 hover:bg-white/20'}`}>
             <Megaphone className="h-5 w-5" /> Campus Feed
           </button>
           <button type="button" onClick={() => setView('ideas')} aria-current={inIdeas ? 'page' : undefined}
             className={`mt-3 flex items-center gap-3 rounded-2xl px-4 py-3.5 text-sm font-semibold transition-colors ${inIdeas ? 'bg-[#15885a]' : 'bg-white/10 hover:bg-white/20'}`}>
             <Lightbulb className="h-5 w-5" /> Idea Box
           </button>
+          <button type="button" onClick={() => setView('done')} aria-current={screen === 'done' ? 'page' : undefined}
+            className={`mt-3 flex w-full items-center gap-3 rounded-2xl px-4 py-3 text-sm font-bold ${screen === 'done' ? 'bg-[#15885a]' : 'bg-white/10 hover:bg-white/15'}`}>
+            <CheckCircle2 className="h-5 w-5" /> You Said, We Did
+          </button>
           <img src={appLogo} alt="SmartCollab" className="mx-auto mt-auto w-28 brightness-0 invert" />
         </aside>
-        <main className="relative min-w-0 flex-1 overflow-y-auto p-6 sm:p-10">
+        )}
+        <main className={`relative min-w-0 flex-1 overflow-y-auto p-6 sm:p-10 ${screen === 'ideas' ? 'xl:overflow-hidden' : ''}`}>
           {screen === 'list' && canPublish && (
             <div className="mb-4 flex justify-end xl:absolute xl:right-8 xl:top-8">
               <button type="button" onClick={() => setView('kind')} className="inline-flex items-center gap-2 rounded-full bg-[#15885a] px-5 py-3 text-sm font-bold text-white shadow-lg shadow-emerald-900/20 hover:bg-[#106e49]">
@@ -489,7 +529,7 @@ export const CampusPulse = ({ canPublish, onClose }) => {
               </button>
             </div>
           )}
-          <div className={`mx-auto min-h-full space-y-5 ${screen === 'ideas' ? 'max-w-6xl' : 'max-w-3xl'}`}>
+          <div className={`mx-auto min-h-full space-y-5 ${screen === 'ideas' ? 'max-w-6xl xl:flex xl:h-full xl:min-h-0 xl:flex-col' : screen === 'insights' ? 'max-w-5xl' : screen === 'done' ? 'max-w-5xl xl:flex xl:h-full xl:min-h-0 xl:flex-col' : 'max-w-3xl'}`}>
         {error && <p role="alert" className="text-sm text-red-700">{error}</p>}
         {screen === 'menu' && (
           <p className="grid min-h-[60vh] place-items-center text-center text-4xl font-extrabold text-[#cfe3d9] sm:text-5xl"
@@ -502,8 +542,8 @@ export const CampusPulse = ({ canPublish, onClose }) => {
           </div>
         )}
         {screen === 'ideas' && (
-          <div className="grid items-start gap-6 xl:grid-cols-[minmax(0,1fr)_19rem]">
-            <div className="min-w-0 space-y-5">
+          <div className="grid items-start gap-6 xl:min-h-0 xl:flex-1 xl:grid-cols-[minmax(0,1fr)_19rem] xl:grid-rows-[minmax(0,1fr)] xl:items-stretch">
+            <div className="min-w-0 space-y-5 xl:flex xl:min-h-0 xl:flex-col">
               <header className="flex flex-wrap items-center gap-4">
                 <IdeaBulb />
                 <div className="min-w-[240px] flex-1">
@@ -512,14 +552,27 @@ export const CampusPulse = ({ canPublish, onClose }) => {
                 </div>
                 {!canPublish && <button type="button" onClick={() => setView('newIdea')} className="shrink-0 rounded-full bg-[#15885a] px-6 py-3.5 text-sm font-bold text-white shadow-lg shadow-emerald-900/20 hover:bg-[#106e49]">+ Nouvelle idée</button>}
               </header>
-              <IdeasBoard ideas={feed?.ideas} me={feed?.me} mine={!canPublish && mine} renderIdea={(p) => (
+              {showAll}
+              <IdeasBoard loading={!feed && !error} ideas={only(feed?.ideas)} me={feed?.me} mine={!canPublish && mine} renderIdea={(p) => (
                 <motion.div key={p.id} layout>
+                  {p.status === 'IMPLEMENTED' && canPublish && (
+                    <button type="button" onClick={() => setYsIdea(p)} className="mb-1 inline-flex items-center gap-2 rounded-full bg-[#0c2a1e] px-4 py-2 text-sm font-bold text-white">
+                      <Lightbulb className="h-4 w-4 text-[#ffd45a]" /> You Said, We Did
+                    </button>
+                  )}
                   <PostCard me={feed.me} p={p} post={post} people={feed.people} canManage={canPublish} onDelete={setToDelete} onRefresh={load} />
                 </motion.div>
               )} />
             </div>
-            <IdeasAside ideas={feed?.ideas} people={feed?.people} me={feed?.me} isStudent={!canPublish} mine={mine} onToggleMine={() => setMine(!mine)} />
+            <IdeasAside loading={!feed && !error} ideas={feed?.ideas} people={feed?.people} me={feed?.me} isStudent={!canPublish} mine={mine} onToggleMine={() => setMine(!mine)} />
           </div>
+        )}
+        {screen === 'done' && (
+          <YsPage feed={feed} isStudent={!canPublish} renderPost={(p) => <PostCard me={feed.me} p={p} post={post} people={feed.people} canManage={canPublish} onDelete={setToDelete} onRefresh={load} />} />
+        )}
+        {ysIdea && <YsForm idea={ysIdea} onClose={() => setYsIdea(null)} onDone={() => { setYsIdea(null); load(); setView('done'); }} />}
+        {screen === 'insights' && canPublish && (
+          <PulseInsights feed={feed} renderFace={(person, name) => <Face person={person} name={name} />} onOpenIdea={(id) => open('ideas', id)} onOpenPost={(id) => open('list', id)} />
         )}
         {screen === 'newIdea' && <IdeaForm onSend={sendIdea} />}
         {screen === 'kind' && (
@@ -544,9 +597,10 @@ export const CampusPulse = ({ canPublish, onClose }) => {
               </div>
               <p className="mt-3 max-w-md text-sm text-slate-600">Restez informé des dernières actualités, annonces et discussions de la communauté SmartCollab.</p>
             </header>
-            <PulsePolls canManage={canPublish} tick={tick} onCount={setPollCount} />
+            {showAll}
+            {!focusId && <PulsePolls canManage={canPublish} tick={tick} onCount={setPollCount} />}
             {feed?.posts.length === 0 && pollCount === 0 && <p className="py-16 text-center text-slate-500">Il n’y a rien pour le moment.</p>}
-        {feed?.posts.map((p) => <PostCard key={p.id} me={feed.me} p={p} post={post} people={feed.people} canManage={canPublish} onDelete={setToDelete} onRefresh={load} />)}
+        {only(feed?.posts)?.map((p) => <PostCard key={p.id} me={feed.me} p={p} post={post} people={feed.people} canManage={canPublish} onDelete={setToDelete} onRefresh={load} />)}
           </div>
         )}
           </div>
