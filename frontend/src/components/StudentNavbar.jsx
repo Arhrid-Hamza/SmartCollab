@@ -1,11 +1,12 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { useAuth } from '../context/AuthContext';
 import { AnimatePresence, motion } from 'motion/react';
-import { LogOut, Bell, ArrowLeft, Search, ShieldCheck, BookOpen, GraduationCap } from 'lucide-react';
+import { LogOut, Bell, ArrowLeft, Search, ShieldCheck, BookOpen, GraduationCap, MessagesSquare } from 'lucide-react';
 import { EmsiBar, EMSI_GREEN } from './EmsiBar';
 import { AnimatedWelcome } from './AnimatedWelcome';
 import PillNav from './PillNav';
 import { ModuleMenu } from './ModuleMenu';
+import { CampusPulse } from './CampusPulse';
 import appLogo from '../assets/emsicollab-logo.png';
 import './ModuleTheme.css';
 
@@ -63,6 +64,7 @@ const SearchBar = ({ value, onChange, placeholder, loading = false }) => (
 
 export const Navbar = ({ onBack, onHome, moduleNav, hideSearch = false, search = '', onSearch, searchPlaceholder = 'Rechercher…', searchLoading = false, accentHue = null }) => {
   const { user, logout } = useAuth();
+  const [pulse, setPulse] = useState(false);
   // Page d'un module : la barre et le pill nav prennent la couleur (teinte) de la carte sur laquelle l'étudiant a cliqué
   const accent = accentHue !== null && accentHue !== undefined ? `hsl(${accentHue} 68% 30%)` : null;
 
@@ -211,9 +213,16 @@ export const Navbar = ({ onBack, onHome, moduleNav, hideSearch = false, search =
             <span className="hidden md:inline-flex">
               <AnimatedWelcome name={`${user.firstName ?? ''} ${user.lastName ?? ''}`} />
             </span>
-            {logoutButton}
+            <ModuleMenu
+              items={[
+                { key: 'com', label: 'Communication', icon: MessagesSquare },
+                { key: 'logout', label: 'Se déconnecter', icon: LogOut },
+              ]}
+              onSelect={(key) => (key === 'logout' ? logout() : setPulse(true))}
+            />
           </div>
         )}
+        {pulse && <CampusPulse canPublish={false} onClose={() => setPulse(false)} />}
       </EmsiBar>
     );
   }

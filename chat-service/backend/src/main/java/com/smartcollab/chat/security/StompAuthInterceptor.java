@@ -40,7 +40,10 @@ public class StompAuthInterceptor implements ChannelInterceptor {
     private final JwtService jwtService;
     private final TeamAccessService access;
 
-    public StompAuthInterceptor(JwtService jwtService, TeamAccessService access) {
+    private final com.smartcollab.chat.service.PulseMember members;
+
+    public StompAuthInterceptor(JwtService jwtService, TeamAccessService access, com.smartcollab.chat.service.PulseMember members) {
+        this.members = members;
         this.jwtService = jwtService;
         this.access = access;
     }
@@ -73,7 +76,7 @@ public class StompAuthInterceptor implements ChannelInterceptor {
         } catch (Exception e) {
             throw new MessagingException("Jeton invalide ou expiré.");
         }
-        if (user.userId() == null || (!"STUDENT".equals(user.role()) && !"PROFESSOR".equals(user.role()))) {
+        if (user.userId() == null || (!"STUDENT".equals(user.role()) && !"PROFESSOR".equals(user.role()) && !"CAMPUS_ADMIN".equals(user.role()))) {
             throw new MessagingException("Accès réservé aux étudiants et aux professeurs.");
         }
         accessor.setUser(new StompPrincipal(user, jwt));
@@ -83,6 +86,13 @@ public class StompAuthInterceptor implements ChannelInterceptor {
         StompPrincipal principal = activePrincipal(accessor);
         String destination = accessor.getDestination();
         if ("/user/queue/errors".equals(destination)) return;
+        if (destination != null && destination.startsWith("/topic/pulse/")) {
+            String role = principal.user().role();
+            if (("STUDENT".equals(role) || "CAMPUS_ADMIN".equals(role))
+                    && destination.equals("/topic/pulse/" + members.of(principal.jwt()).campus())) return;
+            throw new MessagingException("Abonnement refusé.");
+        }
+        if ("CAMPUS_ADMIN".equals(principal.user().role())) throw new MessagingException("Abonnement refusé.");
         Matcher dm = destination == null ? null : DIRECT_TOPIC.matcher(destination);
         if (dm != null && dm.matches()) {
             UUID professorId = UUID.fromString(dm.group(1));
@@ -107,7 +117,7 @@ public class StompAuthInterceptor implements ChannelInterceptor {
     private void authorizeSend(StompHeaderAccessor accessor) {
         StompPrincipal principal = activePrincipal(accessor);
         String destination = accessor.getDestination();
-        if (destination == null || (!SEND.matcher(destination).matches() && !DIRECT_SEND.matcher(destination).matches())) {
+        if ("CAMPUS_ADMIN".equals(principal.user().role()) || destination == null || (!SEND.matcher(destination).matches() && !DIRECT_SEND.matcher(destination).matches())) {
             throw new MessagingException("Destination refusée.");
         }
         Matcher match = SEND.matcher(destination);
