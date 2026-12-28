@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 import {
-  Activity, ArrowRight, BookOpen, CalendarDays, CheckCircle2, ChevronRight,
+  Activity, ArrowRight, BookOpen, Bot, CalendarDays, CheckCircle2, ChevronRight,
   Crown, FolderKanban, LayoutDashboard, ListChecks,
   MessageSquare, Plus, Search, Send, Sparkles, Users,
 } from 'lucide-react';
@@ -11,6 +11,7 @@ import { ProjectsPanel } from '../components/ProjectsPanel';
 import { ProjectTrackingPanel } from '../components/ProjectTrackingPanel';
 import { ModuleContentPanel } from '../components/ModuleContentPanel';
 import ProfessorMessaging from '../components/ProfessorMessaging';
+import ProfAiAssistant from '../components/ProfAiAssistant';
 import AcademicFilterBar from '../components/AcademicFilterBar';
 import { fetchConversationsSummary, fetchDirectSummaries } from '../services/chatService';
 import {
@@ -33,6 +34,7 @@ const NAV_ITEMS = [
   { id: 'students', label: 'Étudiants', Icon: Users },
   { id: 'messaging', label: 'Messagerie', Icon: MessageSquare },
   { id: 'teaching', label: 'Cours & TP', Icon: BookOpen },
+  { id: 'ai', label: 'Assistant IA', Icon: Bot },
 ];
 
 const STATUS = {
@@ -459,8 +461,10 @@ export const ProfDashboardPage = () => {
       />
 
       <main className="mx-auto w-full max-w-[1520px] px-4 py-6 sm:px-6 lg:px-10">
-        {/* Héro de bienvenue */}
-        <motion.header
+        {section === 'overview' && !trackingProject && (
+          <>
+            {/* Héro de bienvenue */}
+            <motion.header
           initial={reduced ? false : { opacity: 0, y: -12 }}
           animate={{ opacity: 1, y: 0 }}
           transition={transition}
@@ -553,6 +557,8 @@ export const ProfDashboardPage = () => {
             );
           })}
         </nav>
+          </>
+        )}
 
         {section === 'projects' && !trackingProject && !projectFormOpen && (
           <AcademicFilterBar
@@ -997,6 +1003,19 @@ export const ProfDashboardPage = () => {
           {section === 'teaching' && (
             <motion.div key="teaching" initial={reduced ? false : { opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -6 }} transition={transition}>
               <ModuleContentPanel />
+            </motion.div>
+          )}
+
+          {section === 'ai' && (
+            <motion.div key="ai" initial={reduced ? false : { opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -6 }} transition={transition}>
+              <ProfAiAssistant
+                projects={projects}
+                enrichedProjects={enrichedProjects}
+                campusStudentRows={campusStudentRows}
+                applicationStats={applicationStats}
+                unreadMessages={unreadMessages}
+                onOpenTracking={openTracking}
+              />
             </motion.div>
           )}
         </AnimatePresence>

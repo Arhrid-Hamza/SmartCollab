@@ -5,6 +5,13 @@ ROOT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)"
 STATE_DIR="${TMPDIR:-/tmp}/smartcollab-dev"
 mkdir -p "$STATE_DIR"
 
+if [[ -f "$ROOT_DIR/.env/gemini.env" ]]; then
+  set -a
+  # shellcheck disable=SC1091
+  source "$ROOT_DIR/.env/gemini.env"
+  set +a
+fi
+
 start_service() {
   local name="$1"
   local workdir="$2"
