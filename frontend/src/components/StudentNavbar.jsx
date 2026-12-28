@@ -1,12 +1,14 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { useAuth } from '../context/AuthContext';
 import { AnimatePresence, motion } from 'motion/react';
-import { LogOut, Bell, ArrowLeft, Search, ShieldCheck, BookOpen, GraduationCap, MessagesSquare } from 'lucide-react';
+import { LogOut, Bell, ArrowLeft, Search, ShieldCheck, BookOpen, GraduationCap, MessagesSquare, Siren } from 'lucide-react';
 import { EmsiBar, EMSI_GREEN } from './EmsiBar';
 import { AnimatedWelcome } from './AnimatedWelcome';
 import PillNav from './PillNav';
 import { ModuleMenu } from './ModuleMenu';
 import { CampusPulse } from './CampusPulse';
+import { DeadlineChip } from './DeadlineChip';
+import { CampusSignal } from './CampusSignal';
 import appLogo from '../assets/emsicollab-logo.png';
 import './ModuleTheme.css';
 
@@ -198,6 +200,7 @@ export const Navbar = ({ onBack, onHome, moduleNav, hideSearch = false, search =
       >
         {onBack ? (
           <div className="flex items-center gap-2">
+            {moduleNav && <DeadlineChip />}
             <button
               type="button"
               onClick={onBack}
@@ -206,7 +209,6 @@ export const Navbar = ({ onBack, onHome, moduleNav, hideSearch = false, search =
               <ArrowLeft className="w-4 h-4" />
               <span className="hidden sm:inline">Retour</span>
             </button>
-            {moduleNav && <ModuleMenu items={moduleNav.items} active={moduleNav.active} onSelect={moduleNav.onSelect} />}
           </div>
         ) : (
           <div className="flex items-center gap-3">
@@ -216,13 +218,15 @@ export const Navbar = ({ onBack, onHome, moduleNav, hideSearch = false, search =
             <ModuleMenu
               items={[
                 { key: 'com', label: 'Communication', icon: MessagesSquare },
+                { key: 'signal', label: 'Campus Signal', icon: Siren },
                 { key: 'logout', label: 'Se déconnecter', icon: LogOut },
               ]}
-              onSelect={(key) => (key === 'logout' ? logout() : setPulse(true))}
+              onSelect={(key) => (key === 'logout' ? logout() : setPulse(key))}
             />
           </div>
         )}
-        {pulse && <CampusPulse canPublish={false} onClose={() => setPulse(false)} />}
+        {pulse === 'signal' && <CampusSignal isAdmin={false} onClose={() => setPulse(false)} />}
+        {pulse === 'com' && <CampusPulse canPublish={false} onClose={() => setPulse(false)} />}
       </EmsiBar>
     );
   }

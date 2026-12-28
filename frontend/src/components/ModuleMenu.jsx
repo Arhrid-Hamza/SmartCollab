@@ -8,6 +8,7 @@ import appLogo from '../assets/emsicollab-logo.png';
 export const ModuleMenu = ({ items, active, onSelect }) => {
   const [open, setOpen] = useState(false);
   const wrapRef = useRef(null);
+  const total = items.reduce((sum, item) => sum + (item.badge || 0), 0);
 
   // fermeture : clic en dehors ou touche Échap
   useEffect(() => {
@@ -46,6 +47,7 @@ export const ModuleMenu = ({ items, active, onSelect }) => {
             {open ? <X className="w-5 h-5" /> : <Menu className="w-5 h-5" />}
           </motion.span>
         </AnimatePresence>
+        {!open && total > 0 && <span className="absolute -right-1 -top-1 grid h-5 min-w-5 place-items-center rounded-full bg-red-600 px-1 text-[11px] font-bold">{total}</span>}
       </button>
 
       <AnimatePresence>
@@ -85,6 +87,7 @@ export const ModuleMenu = ({ items, active, onSelect }) => {
                     >
                       {Icon && <Icon className="w-[18px] h-[18px]" aria-hidden="true" />}
                       {item.label}
+                      {item.badge > 0 && <span className="ml-auto grid h-6 min-w-6 place-items-center rounded-full bg-red-600 px-1.5 text-xs font-bold text-white">{item.badge}</span>}
                     </button>
                   </motion.li>
                 );

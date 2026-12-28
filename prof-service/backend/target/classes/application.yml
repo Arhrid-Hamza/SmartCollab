@@ -32,3 +32,8 @@ services:
     url: ${AUTH_SERVICE_URL:http://localhost:8081}
   student-service:
     url: ${STUDENT_SERVICE_URL:http://localhost:8086}
+
+# true = les projets dont la date limite est passée sont effacés définitivement
+projects:
+  purge:
+    enabled: false

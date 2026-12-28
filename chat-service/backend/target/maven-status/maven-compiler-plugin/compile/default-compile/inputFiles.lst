@@ -8,6 +8,7 @@ C:\Users\user\SmartCollab\chat-service\backend\src\main\java\com\smartcollab\cha
 C:\Users\user\SmartCollab\chat-service\backend\src\main\java\com\smartcollab\chat\controller\PulseController.java
 C:\Users\user\SmartCollab\chat-service\backend\src\main\java\com\smartcollab\chat\controller\PulsePollController.java
 C:\Users\user\SmartCollab\chat-service\backend\src\main\java\com\smartcollab\chat\controller\RootController.java
+C:\Users\user\SmartCollab\chat-service\backend\src\main\java\com\smartcollab\chat\controller\SignalController.java
 C:\Users\user\SmartCollab\chat-service\backend\src\main\java\com\smartcollab\chat\crypto\EncryptedTextConverter.java
 C:\Users\user\SmartCollab\chat-service\backend\src\main\java\com\smartcollab\chat\crypto\MessageCipher.java
 C:\Users\user\SmartCollab\chat-service\backend\src\main\java\com\smartcollab\chat\dto\BroadcastRequest.java
@@ -27,6 +28,7 @@ C:\Users\user\SmartCollab\chat-service\backend\src\main\java\com\smartcollab\cha
 C:\Users\user\SmartCollab\chat-service\backend\src\main\java\com\smartcollab\chat\model\PulsePost.java
 C:\Users\user\SmartCollab\chat-service\backend\src\main\java\com\smartcollab\chat\model\PulseProfile.java
 C:\Users\user\SmartCollab\chat-service\backend\src\main\java\com\smartcollab\chat\model\PulseVote.java
+C:\Users\user\SmartCollab\chat-service\backend\src\main\java\com\smartcollab\chat\model\SignalTicket.java
 C:\Users\user\SmartCollab\chat-service\backend\src\main\java\com\smartcollab\chat\repository\ChatMessageRepository.java
 C:\Users\user\SmartCollab\chat-service\backend\src\main\java\com\smartcollab\chat\repository\MessageRepository.java
 C:\Users\user\SmartCollab\chat-service\backend\src\main\java\com\smartcollab\chat\repository\package-info.java
@@ -35,6 +37,7 @@ C:\Users\user\SmartCollab\chat-service\backend\src\main\java\com\smartcollab\cha
 C:\Users\user\SmartCollab\chat-service\backend\src\main\java\com\smartcollab\chat\repository\PulsePostRepository.java
 C:\Users\user\SmartCollab\chat-service\backend\src\main\java\com\smartcollab\chat\repository\PulseProfileRepository.java
 C:\Users\user\SmartCollab\chat-service\backend\src\main\java\com\smartcollab\chat\repository\PulseVoteRepository.java
+C:\Users\user\SmartCollab\chat-service\backend\src\main\java\com\smartcollab\chat\repository\SignalTicketRepository.java
 C:\Users\user\SmartCollab\chat-service\backend\src\main\java\com\smartcollab\chat\security\AuthenticatedUser.java
 C:\Users\user\SmartCollab\chat-service\backend\src\main\java\com\smartcollab\chat\security\CorsConfig.java
 C:\Users\user\SmartCollab\chat-service\backend\src\main\java\com\smartcollab\chat\security\JwtAuthFilter.java

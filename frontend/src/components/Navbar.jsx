@@ -1,12 +1,13 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { useAuth } from '../context/AuthContext';
 import { AnimatePresence, motion } from 'motion/react';
-import { LogOut, Bell, ArrowLeft, Search, ShieldCheck, BookOpen, GraduationCap, Activity, BarChart3, MessagesSquare } from 'lucide-react';
+import { LogOut, Bell, ArrowLeft, Search, ShieldCheck, BookOpen, GraduationCap, Activity, BarChart3, MessagesSquare, Siren } from 'lucide-react';
 import { EmsiBar, EMSI_GREEN } from './EmsiBar';
 import { AnimatedWelcome } from './AnimatedWelcome';
 import PillNav from './PillNav';
 import { ModuleMenu } from './ModuleMenu';
 import { CampusPulse } from './CampusPulse';
+import { CampusSignal, useSignals } from './CampusSignal';
 import appLogo from '../assets/emsicollab-logo.png';
 import './ModuleTheme.css';
 
@@ -65,7 +66,11 @@ const SearchBar = ({ value, onChange, placeholder, loading = false }) => (
 export const Navbar = ({ onBack, onHome, moduleNav, hideSearch = false, search = '', onSearch, searchPlaceholder = 'Rechercher…', searchLoading = false, accentHue = null, notificationCount = 0, onNotifications }) => {
   const { user, logout } = useAuth();
   const [pulse, setPulse] = useState(false);
-  const pulsePage = pulse && <CampusPulse canPublish={user?.role === 'CAMPUS_ADMIN'} initialView={pulse === 'insights' ? 'insights' : 'menu'} onClose={() => setPulse(false)} />;
+  const { tickets } = useSignals(user?.role === 'CAMPUS_ADMIN');
+  const signalCount = tickets.reduce((sum, t) => sum + t.count, 0);
+  const pulsePage = pulse === 'signal'
+    ? <CampusSignal isAdmin={user?.role === 'CAMPUS_ADMIN'} onClose={() => setPulse(false)} />
+    : pulse && <CampusPulse canPublish={user?.role === 'CAMPUS_ADMIN'} initialView={pulse === 'insights' ? 'insights' : 'menu'} onClose={() => setPulse(false)} />;
   // Page d'un module : la barre et le pill nav prennent la couleur (teinte) de la carte sur laquelle l'étudiant a cliqué
   const accent = accentHue !== null && accentHue !== undefined ? `hsl(${accentHue} 68% 30%)` : null;
 
@@ -152,6 +157,7 @@ export const Navbar = ({ onBack, onHome, moduleNav, hideSearch = false, search =
                     items={[
                       { key: 'pulse', label: 'Campus Pulse', icon: Activity },
                       { key: 'insights', label: 'Pulse Insights', icon: BarChart3 },
+                      { key: 'signal', label: 'Campus Signal', icon: Siren, badge: signalCount },
                       { key: 'logout', label: 'Se déconnecter', icon: LogOut },
                     ]}
                     onSelect={(key) => (key === 'logout' ? logout() : setPulse(key))}
@@ -232,9 +238,10 @@ export const Navbar = ({ onBack, onHome, moduleNav, hideSearch = false, search =
             <ModuleMenu
               items={[
                 { key: 'com', label: 'Communication', icon: MessagesSquare },
+                { key: 'signal', label: 'Campus Signal', icon: Siren },
                 { key: 'logout', label: 'Se déconnecter', icon: LogOut },
               ]}
-              onSelect={(key) => (key === 'logout' ? logout() : setPulse(true))}
+              onSelect={(key) => (key === 'logout' ? logout() : setPulse(key))}
             />
           </div>
         )}
