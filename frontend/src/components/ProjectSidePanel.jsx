@@ -6,6 +6,7 @@ import ActivityTimeline from './ActivityTimeline';
 import { pinsFor } from './ProjectPins';
 import GroupMessage from './StudentGroupMessage';
 import Dock from './Dock';
+import StudentAiChat from './StudentAiChat';
 import './ProjectDock.css';
 
 // Même fond que les cartes de l'espace projet
@@ -125,7 +126,12 @@ const ProjectSidePanel = ({ id, project, teamId, isLeader = false, hue, badges =
           />
         </div>
       )}
-      {id !== 'groupe-message' && id !== 'prof' && (
+      {opened.ia && (
+        <div className={id === 'ia' ? 'flex min-h-0 flex-1 flex-col' : 'hidden'}>
+          <StudentAiChat key={project.id} projectId={project.id} />
+        </div>
+      )}
+      {id !== 'groupe-message' && id !== 'prof' && id !== 'ia' && (
         <motion.div
           key={id}
           initial={{ opacity: 0, y: 10 }}

@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { BookOpen, FlaskConical, FolderKanban } from 'lucide-react';
 import { Navbar } from '../components/StudentNavbar';
@@ -20,6 +20,8 @@ export const ModulePage = () => {
   const moduleName = query.get('module') || '';
   const [section, setSection] = useState('cours');
   const [openedProject, setOpenedProject] = useState(null); // projet ouvert (vue titre + dossier)
+  const [hasTeam, setHasTeam] = useState(false); // groupe déjà envoyé : plus de retour vers le choix du projet
+  const markJoined = useCallback(() => setHasTeam(true), []);
   const [materials, setMaterials] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
@@ -63,11 +65,11 @@ export const ModulePage = () => {
   };
 
   return <div className="module-page-root min-h-screen bg-[#eaf4ee] flex flex-col">
-    <Navbar hideSearch accentHue={hue} onBack={() => (inProject ? setOpenedProject(null) : navigate('/'))} moduleNav={{ items: SECTIONS, active: section, onSelect: changeSection }} />
+    <Navbar hideSearch accentHue={hue} onBack={() => (inProject && !hasTeam ? setOpenedProject(null) : navigate('/'))} moduleNav={{ items: SECTIONS, active: section, onSelect: changeSection }} />
     <main className="mx-auto w-full max-w-5xl flex-1 space-y-5 px-4 py-8 sm:px-6">
       {!isProject && <header><p className="text-xs font-semibold uppercase tracking-wide text-emerald-800">{current.key === 'tps' ? 'Travaux pratiques' : 'Cours'}</p><h1 className="mt-1 text-2xl font-bold text-slate-900">{moduleName || 'Module'}</h1></header>}
       {error && <p role="alert" className="rounded-xl bg-red-50 p-3 text-sm text-red-700">{error}</p>}
-      {isProject && <ModuleProjectsSection professorId={professorId} moduleName={moduleName} hue={hue} selected={openedProject} onSelect={setOpenedProject} />}
+      {isProject && <ModuleProjectsSection professorId={professorId} moduleName={moduleName} hue={hue} selected={openedProject} onSelect={setOpenedProject} onJoined={markJoined} />}
       {inProject ? null : loading ? (isProject ? null : <p className="rounded-xl border border-slate-200 bg-white p-6 text-sm text-slate-500">Chargement des ressources…</p>) : visible.length ? <ResourceCards key={section} items={visible} hue={hue} onOpen={openPdf} /> : isProject ? null : <p className="rounded-2xl border border-dashed border-slate-300 bg-white p-8 text-center text-sm text-slate-500">Aucune ressource publiée dans la section « {current.label} » pour le moment.</p>}
     </main>
   </div>;

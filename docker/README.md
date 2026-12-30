@@ -1,34 +1,34 @@
-# Base de données : Docker ou XAMPP
+# Lancer SmartCollab avec Docker
 
-Choisissez **un seul** des deux (ils utilisent le même port, 3306). Dans les deux cas : `localhost:3306`, utilisateur `root`, sans mot de passe. Aucun fichier de configuration à modifier.
+Il faut seulement Docker Desktop. Depuis la racine du projet :
 
-Les données de Docker et de XAMPP sont séparées : elles ne se synchronisent pas.
-
-## Docker
-
-1. Ouvrez Docker Desktop, et arrêtez MySQL dans XAMPP.
-2. Depuis la racine du projet (le fichier `backup.sql` doit y être) :
-
-```bash
-docker compose -f docker/docker-compose.yml up -d
+```powershell
+copy docker\.env.example docker\.env     # puis mettez GEMINI_API_KEY dedans
+docker compose -f docker/docker-compose.yml up -d --build
 ```
 
-3. phpMyAdmin : http://localhost:8085
+- Application : http://localhost:5173
+- API (gateway) : http://localhost:8080
+- phpMyAdmin : http://localhost:8085
+- Base : localhost:3307
 
-Au premier démarrage, les bases sont créées et `backup.sql` est importé. Aux démarrages suivants, vos données sont conservées.
-
-```bash
-docker compose -f docker/docker-compose.yml down       # arrêter (données conservées)
-docker compose -f docker/docker-compose.yml down -v    # tout effacer et réimporter au prochain "up"
+```powershell
+docker compose -f docker/docker-compose.yml ps                 # état
+docker compose -f docker/docker-compose.yml logs -f prof       # logs d'un service
+docker compose -f docker/docker-compose.yml down               # arrêter (données gardées)
 ```
 
-## XAMPP
+Après une modification du code, relancez la commande `up -d --build`.
 
-1. Arrêtez Docker (`down`), puis démarrez Apache et MySQL dans XAMPP.
-2. La première fois : http://localhost/phpmyadmin → Importer → `backup.sql`.
+## Emporter les données sur un autre PC
 
-Les services créent eux-mêmes les bases et les tables qui manquent.
+`backup.sql` (à la racine) n'est importé qu'au premier démarrage. Avant de copier le projet, mettez-le à jour :
 
-## Mettre à jour backup.sql avant de le partager
+```powershell
+docker exec emsicollab-mysql sh -c "mariadb-dump -uroot --databases auth_db admin_db student_db prof_db chat_db > /tmp/backup.sql"
+docker cp emsicollab-mysql:/tmp/backup.sql backup.sql
+```
 
-Dans phpMyAdmin → Exporter (toutes les bases du projet), puis remplacez `backup.sql`. Il contient les comptes et les messages : ne le publiez pas.
+Copiez aussi `admin-service/backend/uploads`, `admin-service/backend/.env` et `chat-service/backend/uploads`.
+
+`down -v` efface la base, puis `backup.sql` est réimporté au prochain `up`.

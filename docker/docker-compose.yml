@@ -1,5 +1,6 @@
-# Base de données d'EMSICollab, réglée comme XAMPP (MariaDB, localhost:3306, root sans mot de passe) :
-# les services démarrent sans rien changer, que la base vienne de Docker ou de XAMPP.
+# Tout SmartCollab dans Docker (sans XAMPP, Java, Maven ni Node sur le PC) :
+#   docker compose -f docker/docker-compose.yml up -d --build
+# Application : http://localhost:5173
 services:
   emsicollab-mysql:
     image: mariadb:10.11          # le même moteur que XAMPP / backup.sql (compatible MySQL)
@@ -7,7 +8,7 @@ services:
     environment:
       MARIADB_ALLOW_EMPTY_ROOT_PASSWORD: "1"
     ports:
-      - "127.0.0.1:${DB_PORT:-3306}:3306"   # visible seulement depuis ce PC (pas de mot de passe)
+      - "127.0.0.1:${DB_PORT:-3307}:3306"   # visible seulement depuis ce PC (pas de mot de passe)
     volumes:
       - ./init-sql/01-auth-mysql-init.sql:/docker-entrypoint-initdb.d/01-databases.sql:ro
       - ../backup.sql:/docker-entrypoint-initdb.d/02-data.sql:ro   # données, importées au 1er démarrage
@@ -34,6 +35,102 @@ services:
       emsicollab-mysql:
         condition: service_healthy
     restart: unless-stopped
+
+  gateway:
+    build: { context: .., dockerfile: docker/backend.Dockerfile, target: gateway }
+    image: smartcollab-gateway
+    restart: unless-stopped
+    command:
+      - "--services.auth-service.url=http://auth:8081"
+      - "--services.admin-service.url=http://admin:8084"
+      - "--services.student-service.url=http://student:8086"
+      - "--services.prof-service.url=http://prof:8087"
+      - "--services.chat-service.url=http://chat:8088"
+      - "--services.chat-service.ws-url=ws://chat:8088"
+    ports:
+      - "127.0.0.1:8080:8080"
+
+  auth:
+    build: { context: .., dockerfile: docker/backend.Dockerfile, target: auth }
+    image: smartcollab-auth
+    restart: unless-stopped
+    environment:
+      SPRING_DATASOURCE_URL: "jdbc:mysql://emsicollab-mysql:3306/auth_db?useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=UTC&createDatabaseIfNotExist=true"
+      SPRING_DATASOURCE_USERNAME: "root"
+      SPRING_DATASOURCE_PASSWORD: ""
+    depends_on:
+      emsicollab-mysql: { condition: service_healthy }
+
+  admin:
+    build: { context: .., dockerfile: docker/backend.Dockerfile, target: admin }
+    image: smartcollab-admin
+    restart: unless-stopped
+    environment:
+      SPRING_DATASOURCE_URL: "jdbc:mysql://emsicollab-mysql:3306/admin_db?useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=UTC&createDatabaseIfNotExist=true"
+      SPRING_DATASOURCE_USERNAME: "root"
+      SPRING_DATASOURCE_PASSWORD: ""
+    command:
+      - "--services.auth-service.url=http://gateway:8080"
+      - "--services.student-service.url=http://gateway:8080"
+      - "--services.prof-service.url=http://gateway:8080"
+    depends_on:
+      emsicollab-mysql: { condition: service_healthy }
+    volumes:
+      - ../admin-service/backend/uploads:/app/uploads     # photos
+      - ../admin-service/backend/.env:/app/.env           # fichiers d'identifiants
+
+  student:
+    build: { context: .., dockerfile: docker/backend.Dockerfile, target: student }
+    image: smartcollab-student
+    restart: unless-stopped
+    environment:
+      SPRING_DATASOURCE_URL: "jdbc:mysql://emsicollab-mysql:3306/student_db?useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=UTC&createDatabaseIfNotExist=true"
+      SPRING_DATASOURCE_USERNAME: "root"
+      SPRING_DATASOURCE_PASSWORD: ""
+    command:
+      - "--services.prof-service.url=http://prof:8087"
+      - "--services.auth-service.url=http://auth:8081"
+    depends_on:
+      emsicollab-mysql: { condition: service_healthy }
+
+  prof:
+    build: { context: .., dockerfile: docker/backend.Dockerfile, target: prof }
+    image: smartcollab-prof
+    restart: unless-stopped
+    environment:
+      SPRING_DATASOURCE_URL: "jdbc:mysql://emsicollab-mysql:3306/prof_db?useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=UTC&createDatabaseIfNotExist=true"
+      SPRING_DATASOURCE_USERNAME: "root"
+      SPRING_DATASOURCE_PASSWORD: ""
+      GEMINI_API_KEY: "${GEMINI_API_KEY:-}"
+    command:
+      - "--services.auth-service.url=http://auth:8081"
+      - "--services.student-service.url=http://student:8086"
+    depends_on:
+      emsicollab-mysql: { condition: service_healthy }
+
+  chat:
+    build: { context: .., dockerfile: docker/backend.Dockerfile, target: chat }
+    image: smartcollab-chat
+    restart: unless-stopped
+    environment:
+      SPRING_DATASOURCE_URL: "jdbc:mysql://emsicollab-mysql:3306/chat_db?useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=UTC&createDatabaseIfNotExist=true"
+      SPRING_DATASOURCE_USERNAME: "root"
+      SPRING_DATASOURCE_PASSWORD: ""
+    command:
+      - "--services.student-service.url=http://student:8086"
+      - "--services.prof-service.url=http://prof:8087"
+      - "--services.auth-service.url=http://auth:8081"
+    depends_on:
+      emsicollab-mysql: { condition: service_healthy }
+    volumes:
+      - ../chat-service/backend/uploads:/app/uploads      # pièces jointes
+
+  frontend:
+    build: { context: .., dockerfile: docker/frontend.Dockerfile }
+    image: smartcollab-frontend
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:5173:80"
 
 volumes:
   mariadb-data:

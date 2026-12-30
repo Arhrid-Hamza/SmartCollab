@@ -34,10 +34,12 @@ public class ProjectService {
     private final ProjectRepository projects;
     private final ProjectVisitRepository visits;
     private final ProjectApplicationRepository applications;
+    private final ProjectDataCleaner cleaner;
     private final RestTemplate restTemplate = new RestTemplate();
     @Value("${services.student-service.url:http://localhost:8086}")
     private String studentServiceUrl;
-    public ProjectService(ProjectRepository projects, ProjectVisitRepository visits, ProjectApplicationRepository applications) {
+    public ProjectService(ProjectRepository projects, ProjectVisitRepository visits, ProjectApplicationRepository applications, ProjectDataCleaner cleaner) {
+        this.cleaner = cleaner;
         this.projects = projects;
         this.visits = visits;
         this.applications = applications;
@@ -160,6 +162,7 @@ public class ProjectService {
 
     public void delete(UUID professorId, UUID id) {
         Project project = owned(professorId, id);
+        cleaner.deleteRelatedData(id);
         visits.deleteByProjectId(id);
         projects.delete(project);
     }
@@ -197,6 +200,7 @@ public class ProjectService {
     /** Appelé quand le compte du professeur est supprimé (admin-service). */
     public void purge(UUID professorId) {
         var projectIds = projects.findByProfessorIdOrderByCreatedAtDesc(professorId).stream().map(Project::getId).toList();
+        projectIds.forEach(cleaner::deleteRelatedData);
         if (!projectIds.isEmpty()) visits.deleteByProjectIdIn(projectIds);
         projects.deleteByProfessorId(professorId);
     }

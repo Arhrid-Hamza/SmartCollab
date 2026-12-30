@@ -53,12 +53,15 @@ public class GeminiAiService {
         }
     }
 
+    /** Discussion à plusieurs tours : contents au format Gemini (role user / model). */
+    public String chat(String instructions, List<Map<String, Object>> contents) {
+        return send(Map.of(
+                "systemInstruction", Map.of("parts", List.of(Map.of("text", instructions))),
+                "contents", contents), Duration.ofSeconds(60));
+    }
+
     private String callGemini(String prompt, boolean jsonMode) {
-        if (!isConfigured()) {
-            throw new IllegalStateException("Clé API Gemini non configurée.");
-        }
-        try {
-            Map<String, Object> body = jsonMode
+        Map<String, Object> body = jsonMode
                     ? Map.of(
                             "contents", List.of(Map.of("parts", List.of(Map.of("text", prompt)))),
                             "generationConfig", Map.of("responseMimeType", "application/json")
@@ -66,10 +69,18 @@ public class GeminiAiService {
                     : Map.of(
                             "contents", List.of(Map.of("parts", List.of(Map.of("text", prompt))))
                     );
+        return send(body, Duration.ofSeconds(25));
+    }
+
+    private String send(Map<String, Object> body, Duration timeout) {
+        if (!isConfigured()) {
+            throw new IllegalStateException("Clé API Gemini non configurée.");
+        }
+        try {
             String jsonBody = objectMapper.writeValueAsString(body);
             HttpRequest request = HttpRequest.newBuilder()
                     .uri(URI.create(String.format(BASE_URL, model)))
-                    .timeout(Duration.ofSeconds(25))
+                    .timeout(timeout)
                     .header("Content-Type", "application/json")
                     .header("x-goog-api-key", apiKey)
                     .POST(HttpRequest.BodyPublishers.ofString(jsonBody))

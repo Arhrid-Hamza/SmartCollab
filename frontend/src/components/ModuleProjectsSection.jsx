@@ -82,7 +82,7 @@ const Paper = ({ title, hue, children }) => (
 );
 
 // Vue d'un projet : seulement le titre (gras, centré) et un dossier avec 3 papiers (Description, Règles, Compétences)
-const ProjectDetail = ({ project, hue, skills, onOpenPdf }) => {
+const ProjectDetail = ({ project, hue, skills, onOpenPdf, onJoined }) => {
   const color = `hsl(${hue} 68% 30%)`; // même couleur que la navbar / la carte du professeur
   const catalog = useMemo(() => new Map(skills.map((skill) => [skill.id, skill])), [skills]);
 
@@ -105,6 +105,10 @@ const ProjectDetail = ({ project, hue, skills, onOpenPdf }) => {
       alive = false;
     };
   }, [project.id, me?.id]);
+  // Groupe envoyé : la page parente sait que « Retour » ne doit plus revenir au choix des projets
+  useEffect(() => {
+    if (membership === 'member') onJoined?.();
+  }, [membership, onJoined]);
   const deadline = dateTimeFr(project.submissionDeadline);
   const requirements = project.requirements || [];
   const shown = requirements.slice(0, 7);
@@ -232,7 +236,7 @@ const ProjectDetail = ({ project, hue, skills, onOpenPdf }) => {
 };
 
 // Onglet « Projet » d'un module : carte projet + groupe, compte à rebours (si même date limite) et tableau des projets du professeur
-export const ModuleProjectsSection = ({ professorId, moduleName, hue = 152, selected = null, onSelect }) => {
+export const ModuleProjectsSection = ({ professorId, moduleName, hue = 152, selected = null, onSelect, onJoined }) => {
   const { user } = useAuth();
   const [state, setState] = useState('loading'); // loading | ready | error
   const [allowed, setAllowed] = useState(false);
@@ -335,7 +339,7 @@ export const ModuleProjectsSection = ({ professorId, moduleName, hue = 152, sele
     return (
       <>
         {pdfError && <p role="alert" className="mb-4 rounded-xl bg-red-50 p-3 text-sm text-red-700">{pdfError}</p>}
-        <ProjectDetail project={current} hue={hue} skills={skills} onOpenPdf={openPdf} />
+        <ProjectDetail project={current} hue={hue} skills={skills} onOpenPdf={openPdf} onJoined={onJoined} />
       </>
     );
   }

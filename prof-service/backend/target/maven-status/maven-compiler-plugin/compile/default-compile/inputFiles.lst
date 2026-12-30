@@ -1,7 +1,9 @@
 C:\Users\user\SmartCollab\prof-service\backend\src\main\java\com\smartcollab\prof\controller\InternalProfessorController.java
 C:\Users\user\SmartCollab\prof-service\backend\src\main\java\com\smartcollab\prof\controller\ModuleMaterialController.java
+C:\Users\user\SmartCollab\prof-service\backend\src\main\java\com\smartcollab\prof\controller\ProfAiController.java
 C:\Users\user\SmartCollab\prof-service\backend\src\main\java\com\smartcollab\prof\controller\ProjectController.java
 C:\Users\user\SmartCollab\prof-service\backend\src\main\java\com\smartcollab\prof\controller\RootController.java
+C:\Users\user\SmartCollab\prof-service\backend\src\main\java\com\smartcollab\prof\controller\StudentAssistantController.java
 C:\Users\user\SmartCollab\prof-service\backend\src\main\java\com\smartcollab\prof\dto\ApplicationDecisionRequest.java
 C:\Users\user\SmartCollab\prof-service\backend\src\main\java\com\smartcollab\prof\dto\ApplicationDto.java
 C:\Users\user\SmartCollab\prof-service\backend\src\main\java\com\smartcollab\prof\dto\ApplicationRequest.java
@@ -36,7 +38,9 @@ C:\Users\user\SmartCollab\prof-service\backend\src\main\java\com\smartcollab\pro
 C:\Users\user\SmartCollab\prof-service\backend\src\main\java\com\smartcollab\prof\security\JwtService.java
 C:\Users\user\SmartCollab\prof-service\backend\src\main\java\com\smartcollab\prof\security\SecurityConfig.java
 C:\Users\user\SmartCollab\prof-service\backend\src\main\java\com\smartcollab\prof\service\ApplicationService.java
+C:\Users\user\SmartCollab\prof-service\backend\src\main\java\com\smartcollab\prof\service\GeminiAiService.java
 C:\Users\user\SmartCollab\prof-service\backend\src\main\java\com\smartcollab\prof\service\ModuleMaterialService.java
+C:\Users\user\SmartCollab\prof-service\backend\src\main\java\com\smartcollab\prof\service\ProjectDataCleaner.java
 C:\Users\user\SmartCollab\prof-service\backend\src\main\java\com\smartcollab\prof\service\ProjectPurge.java
 C:\Users\user\SmartCollab\prof-service\backend\src\main\java\com\smartcollab\prof\service\ProjectService.java
 C:\Users\user\SmartCollab\prof-service\backend\src\main\java\com\smartcollab\prof\service\ProjectVisitService.java

@@ -7,7 +7,6 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.context.annotation.Configuration;
-import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.scheduling.annotation.EnableScheduling;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.transaction.annotation.Transactional;
@@ -26,12 +25,12 @@ public class ProjectPurge {
 
     private final ProjectRepository projects;
     private final ProjectVisitRepository visits;
-    private final JdbcTemplate jdbc;
+    private final ProjectDataCleaner cleaner;
 
-    public ProjectPurge(ProjectRepository projects, ProjectVisitRepository visits, JdbcTemplate jdbc) {
+    public ProjectPurge(ProjectRepository projects, ProjectVisitRepository visits, ProjectDataCleaner cleaner) {
         this.projects = projects;
         this.visits = visits;
-        this.jdbc = jdbc;
+        this.cleaner = cleaner;
     }
 
     @Scheduled(fixedDelay = 60000)
@@ -41,11 +40,7 @@ public class ProjectPurge {
         for (Project p : projects.findAll()) {
             if (p.getSubmissionDeadline() == null || p.getSubmissionDeadline().isAfter(now)) continue;
             String id = p.getId().toString();
-            jdbc.update("DELETE FROM chat_db.chat_messages WHERE project_id = ?", id);
-            jdbc.update("DELETE FROM student_db.team_mini_tasks WHERE team_id IN (SELECT id FROM student_db.project_teams WHERE project_id = ?)", id);
-            jdbc.update("DELETE FROM student_db.team_tasks WHERE project_id = ?", id);
-            jdbc.update("DELETE FROM student_db.project_team_members WHERE project_id = ?", id);
-            jdbc.update("DELETE FROM student_db.project_teams WHERE project_id = ?", id);
+            cleaner.deleteRelatedData(p.getId());
             visits.deleteByProjectId(p.getId());
             projects.delete(p); // candidatures, jalons et compétences requises suivent
             log.info("Projet {} effacé : date limite dépassée", id);
