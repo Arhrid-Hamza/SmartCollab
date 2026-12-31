@@ -128,7 +128,7 @@ const ProjectSidePanel = ({ id, project, teamId, isLeader = false, hue, badges =
       )}
       {opened.ia && (
         <div className={id === 'ia' ? 'flex min-h-0 flex-1 flex-col' : 'hidden'}>
-          <StudentAiChat key={project.id} projectId={project.id} />
+          <StudentAiChat key={project.id} projectId={project.id} active={id === 'ia'} />
         </div>
       )}
       {id !== 'groupe-message' && id !== 'prof' && id !== 'ia' && (
